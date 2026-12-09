@@ -1,10 +1,10 @@
-const express =require('express');
+const express = require('express');
 const app = express();
 
-app.get('/',(req,res)=>{
-    res.send('splitease Api working');
+app.get('/', (req, res) => {
+  res.send('SplitEase API chal raha hai');
 });
 
-app.listen(5000,()=>{
-    console.log('server is running on port 5000');
+app.listen(5000, () => {
+  console.log('Server 5000 port par chal raha hai');
 });
