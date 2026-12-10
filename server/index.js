@@ -1,10 +1,13 @@
-const express = require('express');
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import authRoutes from './routes/auth.js';
+
 const app = express();
+app.use(cors(), express.json());
 
-app.get('/', (req, res) => {
-  res.send('SplitEase API chal raha hai');
-});
+app.get('/', (req, res) => res.send('SplitEase API chal raha hai'));
+app.use('/auth', authRoutes);
 
-app.listen(5000, () => {
-  console.log('Server 5000 port par chal raha hai');
-});
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`Server chal raha hai: http://localhost:${PORT}`));
