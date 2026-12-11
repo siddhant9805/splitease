@@ -5,10 +5,12 @@ import {
   createGroup, myGroups, getGroup, addMember, removeMember,
 } from '../controllers/groupController.js';
 import expenseRoutes from './expenses.js';
+import balanceRoutes from './balances.js';
 
 const router = Router();
 router.use(requireAuth);
 router.use('/:id/expenses', requireMember, expenseRoutes);
+router.use('/:id', requireMember, balanceRoutes);
 
 router.post('/', createGroup);
 router.get('/', myGroups);
