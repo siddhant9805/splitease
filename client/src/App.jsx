@@ -1,8 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './AuthContext.jsx';
+import Layout from './Layout.jsx';
 import Login from './pages/Login.jsx';
 import Signup from './pages/Signup.jsx';
-import Home from './pages/Home.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import GroupDetail from './pages/GroupDetail.jsx';
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -21,7 +23,10 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Protected><Home /></Protected>} />
+          <Route element={<Protected><Layout /></Protected>}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/groups/:id" element={<GroupDetail />} />
+          </Route>
           <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
           <Route path="/signup" element={<GuestOnly><Signup /></GuestOnly>} />
           <Route path="*" element={<Navigate to="/" replace />} />
