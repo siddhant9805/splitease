@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import pool from '../db/pool.js';
+import { logActivity } from '../utils/activity.js';
 
 const createSchema = z.object({
   name: z.string().min(1).max(60),
@@ -23,6 +24,7 @@ export async function createGroup(req, res) {
       `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'admin')`,
       [rows[0].id, req.userId]
     );
+    await logActivity(client, { groupId: rows[0].id, actorId: req.userId, action: 'group_created', details: { name } });
     await client.query('COMMIT');
     res.status(201).json({ group: rows[0] });
   } catch (err) {
@@ -85,6 +87,7 @@ export async function addMember(req, res) {
        ON CONFLICT (group_id, user_id) DO UPDATE SET status = 'active'`,
       [req.groupId, u.rows[0].id]
     );
+    await logActivity(pool, { groupId: req.groupId, actorId: req.userId, action: 'member_added', details: { userId: u.rows[0].id, name: u.rows[0].name } });
     res.status(201).json({ member: u.rows[0] });
   } catch (err) {
     console.error(err);
@@ -105,6 +108,7 @@ export async function removeMember(req, res) {
       [req.groupId, targetId]
     );
     if (!rowCount) return res.status(404).json({ error: 'Member not found' });
+    await logActivity(pool, { groupId: req.groupId, actorId: req.userId, action: targetId === req.userId ? 'member_left' : 'member_removed', details: { userId: targetId } });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

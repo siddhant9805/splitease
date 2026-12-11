@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import pool from '../db/pool.js';
 import { equalSplit, weightedSplit, sumOf } from '../utils/splitCalculator.js';
+import { logActivity } from '../utils/activity.js';
 
 const id = z.number().int().positive();
 
@@ -128,6 +129,7 @@ export async function addExpense(req, res) {
        d.notes ?? null, d.splitType, req.userId]
     );
     await insertChildren(client, rows[0].id, d.payers, built.splits);
+    await logActivity(client, { groupId: req.groupId, actorId: req.userId, action: 'expense_added', details: { expenseId: rows[0].id, title: d.title, amountPaise: d.amountPaise } });
     await client.query('COMMIT');
 
     const [expense] = await fetchExpenses(req.groupId, rows[0].id);
@@ -189,6 +191,7 @@ export async function updateExpense(req, res) {
     await client.query('DELETE FROM expense_payers WHERE expense_id = $1', [expenseId]);
     await client.query('DELETE FROM expense_splits WHERE expense_id = $1', [expenseId]);
     await insertChildren(client, expenseId, d.payers, built.splits);
+    await logActivity(client, { groupId: req.groupId, actorId: req.userId, action: 'expense_updated', details: { expenseId, title: d.title, amountPaise: d.amountPaise } });
     await client.query('COMMIT');
 
     const [expense] = await fetchExpenses(req.groupId, expenseId);
@@ -229,7 +232,7 @@ export async function deleteExpense(req, res) {
   if (!Number.isInteger(expenseId)) return res.status(400).json({ error: 'Invalid expense id' });
   try {
     const { rows } = await pool.query(
-      'SELECT created_by FROM expenses WHERE id = $1 AND group_id = $2 AND is_deleted = false',
+      'SELECT created_by, title FROM expenses WHERE id = $1 AND group_id = $2 AND is_deleted = false',
       [expenseId, req.groupId]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Expense not found' });
@@ -237,6 +240,7 @@ export async function deleteExpense(req, res) {
       return res.status(403).json({ error: 'Only creator or admin can delete' });
     }
     await pool.query('UPDATE expenses SET is_deleted = true, updated_at = now() WHERE id = $1', [expenseId]);
+    await logActivity(pool, { groupId: req.groupId, actorId: req.userId, action: 'expense_deleted', details: { expenseId, title: rows[0].title } });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

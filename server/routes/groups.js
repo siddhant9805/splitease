@@ -6,12 +6,16 @@ import {
 } from '../controllers/groupController.js';
 import expenseRoutes from './expenses.js';
 import balanceRoutes from './balances.js';
+import settlementRoutes from './settlements.js';
+import { getActivity } from '../controllers/activityController.js';
 
 const router = Router();
 router.use(requireAuth);
 router.use('/:id/expenses', requireMember, expenseRoutes);
 router.use('/:id', requireMember, balanceRoutes);
+router.use('/:id/settlements', requireMember, settlementRoutes);
 
+router.get('/:id/activity', requireMember, getActivity);
 router.post('/', createGroup);
 router.get('/', myGroups);
 router.get('/:id', requireMember, getGroup);
