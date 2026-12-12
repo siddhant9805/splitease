@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toPaise, formatMoney } from './money.js';
+import { toPaise, toRupeeString, formatMoney } from './money.js';
 
 test('toPaise converts valid amounts', () => {
   assert.equal(toPaise('450.50'), 45050);
@@ -19,4 +19,9 @@ test('formatMoney formats paise', () => {
   assert.equal(formatMoney(45050), '₹450.50');
   assert.equal(formatMoney(5), '₹0.05');
   assert.equal(formatMoney(-2500), '-₹25.00');
+});
+test('toRupeeString converts paise to input strings', () => {
+  assert.equal(toRupeeString(45050), '450.50');
+  assert.equal(toRupeeString(45000), '450');
+  assert.equal(toRupeeString(5), '0.05');
 });

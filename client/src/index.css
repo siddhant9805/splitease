@@ -68,3 +68,5 @@ button.secondary { background: #e5e7eb; color: #111827; }
   .split-row { flex-direction: row; }
   h1 { font-size: 22px; }
 }
+.actions { margin-top: 8px; }
+.actions .secondary { margin-top: 0; }

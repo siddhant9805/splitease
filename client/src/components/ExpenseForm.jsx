@@ -1,20 +1,51 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { toPaise, formatMoney } from '../money.js';
+import { toPaise, toRupeeString, formatMoney } from '../money.js';
 
 const TYPES = ['equal', 'exact', 'percentage', 'shares'];
 
-export default function ExpenseForm({ groupId, members, currentUserId, onCreated }) {
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-  const [payerId, setPayerId] = useState(currentUserId);
-  const [splitType, setSplitType] = useState('equal');
-  // One value per member: checkbox for equal, text for the other types.
-  const [included, setIncluded] = useState(() => Object.fromEntries(members.map((m) => [m.id, true])));
-  const [values, setValues] = useState({});
+// Builds the starting form values. When editing, pre-fill from the existing expense.
+function initialState(expense, members, currentUserId) {
+  if (!expense) {
+    return {
+      title: '',
+      amount: '',
+      payerId: currentUserId,
+      splitType: 'equal',
+      included: Object.fromEntries(members.map((m) => [m.id, true])),
+      values: {},
+    };
+  }
+  const included = Object.fromEntries(members.map((m) => [m.id, false]));
+  const values = {};
+  for (const s of expense.splits) {
+    included[s.userId] = true;
+    if (expense.splitType === 'exact') values[s.userId] = toRupeeString(s.owedPaise);
+    if (expense.splitType === 'percentage') values[s.userId] = String(Number(s.percentage));
+    if (expense.splitType === 'shares') values[s.userId] = String(s.shares);
+  }
+  return {
+    title: expense.title,
+    amount: toRupeeString(expense.amountPaise),
+    payerId: expense.payers[0].userId,
+    splitType: expense.splitType,
+    included,
+    values,
+  };
+}
+
+export default function ExpenseForm({ groupId, members, currentUserId, expense, onCreated, onCancel }) {
+  const start = initialState(expense, members, currentUserId);
+  const [title, setTitle] = useState(start.title);
+  const [amount, setAmount] = useState(start.amount);
+  const [payerId, setPayerId] = useState(start.payerId);
+  const [splitType, setSplitType] = useState(start.splitType);
+  const [included, setIncluded] = useState(start.included);
+  const [values, setValues] = useState(start.values);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const editing = !!expense;
   const amountPaise = toPaise(amount);
 
   // Live summary so the user sees a mismatch before submitting.
@@ -40,7 +71,7 @@ export default function ExpenseForm({ groupId, members, currentUserId, onCreated
     };
     if (splitType === 'equal') {
       const ids = members.filter((m) => included[m.id]).map((m) => m.id);
-      if (ids.length === 0) throw new Error('Select at least one person to split with');
+      if (ids.length < 2) throw new Error('Select at least two people to split with');
       return { ...base, participants: ids };
     }
     if (splitType === 'exact') {
@@ -68,10 +99,18 @@ export default function ExpenseForm({ groupId, members, currentUserId, onCreated
     if (amountPaise === null || amountPaise <= 0) return setError('Enter a valid amount, like 450 or 450.50');
     setBusy(true);
     try {
-      await api(`/groups/${groupId}/expenses`, { method: 'POST', body: buildPayload() });
-      setTitle('');
-      setAmount('');
-      setValues({});
+      const payload = buildPayload();
+      if (editing) {
+        await api(`/groups/${groupId}/expenses/${expense.id}`, {
+          method: 'PUT',
+          body: { ...payload, version: expense.version },
+        });
+      } else {
+        await api(`/groups/${groupId}/expenses`, { method: 'POST', body: payload });
+        setTitle('');
+        setAmount('');
+        setValues({});
+      }
       onCreated();
     } catch (err) {
       setError(err.message);
@@ -84,7 +123,7 @@ export default function ExpenseForm({ groupId, members, currentUserId, onCreated
 
   return (
     <form className="panel" onSubmit={submit}>
-      <h2>Add expense</h2>
+      <h2>{editing ? 'Edit expense' : 'Add expense'}</h2>
       <div className="row">
         <input placeholder="What was it for?" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={100} />
         <input placeholder="Amount (₹)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
@@ -130,7 +169,10 @@ export default function ExpenseForm({ groupId, members, currentUserId, onCreated
 
       {info && <p className={info.ok ? 'ok' : 'warn'}>{info.text}</p>}
       {error && <p className="error">{error}</p>}
-      <button disabled={busy}>{busy ? 'Saving...' : 'Add expense'}</button>
+      <div className="row">
+        <button disabled={busy}>{busy ? 'Saving...' : editing ? 'Save changes' : 'Add expense'}</button>
+        {editing && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
+      </div>
     </form>
   );
 }

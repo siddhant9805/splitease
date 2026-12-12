@@ -7,6 +7,13 @@ export function toPaise(input) {
   return Number(rupees) * 100 + Number(decimals.padEnd(2, '0'));
 }
 
+// Converts integer paise (45050) into an input-friendly string "450.50" (no currency symbol).
+export function toRupeeString(paise) {
+  const rupees = Math.floor(paise / 100);
+  const rest = String(paise % 100).padStart(2, '0');
+  return rest === '00' ? String(rupees) : `${rupees}.${rest}`;
+}
+
 // Converts integer paise (45050) into a display string like "₹450.50".
 export function formatMoney(paise) {
   const sign = paise < 0 ? '-' : '';
