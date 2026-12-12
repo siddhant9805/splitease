@@ -37,6 +37,27 @@ export async function createSettlement(req, res) {
       return res.status(400).json({ error: 'Both users must be active members of this group' });
     }
 
+    // Only one pending payment per payer -> receiver pair.
+    const existing = await pool.query(
+      `SELECT id FROM settlements
+       WHERE group_id = $1 AND from_user = $2 AND to_user = $3 AND status = 'pending'
+       LIMIT 1`,
+      [req.groupId, req.userId, d.toUserId]
+    );
+    if (existing.rows[0]) {
+      // A retry with the same idempotency key just returns the original settlement.
+      if (key) {
+        const same = await pool.query(
+          `${SELECT_SETTLEMENT} WHERE st.from_user = $1 AND st.idempotency_key = $2`,
+          [req.userId, key]
+        );
+        if (same.rows[0]) return res.status(200).json({ settlement: same.rows[0], duplicate: true });
+      }
+      return res.status(409).json({
+        error: 'You already have a pending payment to this person. Wait for it to be confirmed or rejected.',
+      });
+    }
+
     const ins = await pool.query(
       `INSERT INTO settlements (group_id, from_user, to_user, amount_paise, method, note, idempotency_key)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -54,7 +75,7 @@ export async function createSettlement(req, res) {
       return res.status(201).json({ settlement: rows[0] });
     }
 
-    // same key dobara aayi: purani settlement wapas do, nayi nahi banti
+    // Same key arrived again: return the original settlement instead of creating a new one.
     const { rows } = await pool.query(
       `${SELECT_SETTLEMENT} WHERE st.from_user = $1 AND st.idempotency_key = $2`,
       [req.userId, key]
@@ -79,12 +100,12 @@ export async function listSettlements(req, res) {
   }
 }
 
-// confirm aur reject ka logic same hai, bas naya status alag
+// Confirm and reject share the same logic; only the new status differs.
 const resolveSettlement = (newStatus, action) => async (req, res) => {
   const sid = Number(req.params.sid);
   if (!Number.isInteger(sid)) return res.status(400).json({ error: 'Invalid settlement id' });
   try {
-    // check aur update ek hi query me: double click par dusri baar row match nahi hogi
+    // Check and update in one query: a second click matches no row.
     const { rows } = await pool.query(
       `UPDATE settlements
        SET status = $1::text,

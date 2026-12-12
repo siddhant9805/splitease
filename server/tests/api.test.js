@@ -230,3 +230,17 @@ test('activity timeline me sab events', async () => {
     assert.ok(actions.includes(want), `activity me ${want} nahi mila`);
   }
 });
+
+test('settlement: second pending payment to the same person is rejected (409)', async () => {
+  const first = await api('POST', `/groups/${G}/settlements`, {
+    token: users.b.token, body: { toUserId: users.a.id, amountPaise: 100 },
+  });
+  const second = await api('POST', `/groups/${G}/settlements`, {
+    token: users.b.token, body: { toUserId: users.a.id, amountPaise: 100 },
+  });
+  assert.equal(second.status, 409);
+  // Clean up so nothing stays pending.
+  if (first.status === 201) {
+    await api('PATCH', `/groups/${G}/settlements/${first.data.settlement.id}/reject`, { token: users.a.token });
+  }
+});

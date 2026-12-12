@@ -5,12 +5,17 @@ import { useAuth } from '../AuthContext.jsx';
 import { useFetch } from '../useFetch.js';
 import ExpenseForm from '../components/ExpenseForm.jsx';
 import ExpenseList from '../components/ExpenseList.jsx';
+import BalanceSummary from '../components/BalanceSummary.jsx';
+import SettlementList from '../components/SettlementList.jsx';
 
 export default function GroupDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const { data, error, loading, reload } = useFetch(`/groups/${id}`);
   const expenses = useFetch(`/groups/${id}/expenses`);
+  const balances = useFetch(`/groups/${id}/balances`);
+  const debts = useFetch(`/groups/${id}/simplified-debts`);
+  const settlements = useFetch(`/groups/${id}/settlements`);
   const [email, setEmail] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,6 +33,14 @@ export default function GroupDetail() {
   const { group, members } = data;
   const me = members.find((m) => m.id === user.id);
   const isAdmin = me?.role === 'admin';
+
+  // Reload everything that depends on money.
+  function reloadMoney() {
+    expenses.reload();
+    balances.reload();
+    debts.reload();
+    settlements.reload();
+  }
 
   async function addMember(e) {
     e.preventDefault();
@@ -69,12 +82,32 @@ export default function GroupDetail() {
         {formError && <p className="error">{formError}</p>}
       </section>
 
+      {balances.data && debts.data && settlements.data && (
+        <BalanceSummary
+          groupId={id}
+          balances={balances.data.balances}
+          debts={debts.data.debts}
+          settlements={settlements.data.settlements}
+          currentUserId={user.id}
+          onChanged={reloadMoney}
+        />
+      )}
+
+      {settlements.data && (
+        <SettlementList
+          groupId={id}
+          settlements={settlements.data.settlements}
+          currentUserId={user.id}
+          onChanged={reloadMoney}
+        />
+      )}
+
       <ExpenseForm
         key={members.length}
         groupId={id}
         members={members}
         currentUserId={user.id}
-        onCreated={expenses.reload}
+        onCreated={reloadMoney}
       />
 
       <section className="panel">
