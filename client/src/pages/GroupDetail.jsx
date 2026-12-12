@@ -7,11 +7,13 @@ import ExpenseForm from '../components/ExpenseForm.jsx';
 import ExpenseList from '../components/ExpenseList.jsx';
 import BalanceSummary from '../components/BalanceSummary.jsx';
 import SettlementList from '../components/SettlementList.jsx';
+import ActivityFeed from '../components/ActivityFeed.jsx';
 
 export default function GroupDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const activity = useFetch(`/groups/${id}/activity`);
   const { data, error, loading, reload } = useFetch(`/groups/${id}`);
   const expenses = useFetch(`/groups/${id}/expenses`);
   const balances = useFetch(`/groups/${id}/balances`);
@@ -41,6 +43,7 @@ export default function GroupDetail() {
     balances.reload();
     debts.reload();
     settlements.reload();
+    activity.reload();
   }
 
   async function addMember(e) {
@@ -137,6 +140,12 @@ export default function GroupDetail() {
           />
         )}
       </section>
+      <section className="panel">
+        <h2>Activity</h2>
+        {activity.error && <p className="error">{activity.error}</p>}
+        {activity.data && <ActivityFeed activity={activity.data.activity} />}
+      </section>
+
     </>
   );
 }
