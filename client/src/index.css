@@ -56,3 +56,15 @@ button.secondary { background: #e5e7eb; color: #111827; }
 .status-pending { background: #fef3c7; color: #92400e; }
 .status-confirmed { background: #dcfce7; color: #166534; }
 .status-rejected { background: #fee2e2; color: #991b1b; }
+
+.list li .secondary { margin-top: 8px; }
+
+@media (max-width: 600px) {
+  .navbar { padding: 10px 12px; }
+  .container { margin: 12px auto; padding: 0 12px; }
+  .card { margin: 24px 12px; }
+  .row { flex-direction: column; align-items: stretch; }
+  .row.between { flex-direction: row; align-items: center; }
+  .split-row { flex-direction: row; }
+  h1 { font-size: 22px; }
+}

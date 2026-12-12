@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useFetch } from '../useFetch.js';
@@ -11,6 +11,7 @@ import SettlementList from '../components/SettlementList.jsx';
 export default function GroupDetail() {
   const { id } = useParams();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { data, error, loading, reload } = useFetch(`/groups/${id}`);
   const expenses = useFetch(`/groups/${id}/expenses`);
   const balances = useFetch(`/groups/${id}/balances`);
@@ -57,6 +58,16 @@ export default function GroupDetail() {
     }
   }
 
+  async function leaveGroup() {
+    if (!window.confirm('Leave this group?')) return;
+    try {
+      await api(`/groups/${id}/members/${user.id}`, { method: 'DELETE' });
+      navigate('/');
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
   return (
     <>
       <Link to="/">&larr; All groups</Link>
@@ -80,6 +91,7 @@ export default function GroupDetail() {
           </form>
         )}
         {formError && <p className="error">{formError}</p>}
+        <button className="secondary" onClick={leaveGroup}>Leave group</button>
       </section>
 
       {balances.data && debts.data && settlements.data && (
@@ -114,7 +126,16 @@ export default function GroupDetail() {
         <h2>Expenses</h2>
         {expenses.loading && <p>Loading...</p>}
         {expenses.error && <p className="error">{expenses.error}</p>}
-        {expenses.data && <ExpenseList expenses={expenses.data.expenses} members={members} />}
+        {expenses.data && (
+          <ExpenseList
+            groupId={id}
+            expenses={expenses.data.expenses}
+            members={members}
+            currentUserId={user.id}
+            isAdmin={isAdmin}
+            onChanged={reloadMoney}
+          />
+        )}
       </section>
     </>
   );

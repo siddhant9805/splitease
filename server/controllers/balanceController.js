@@ -2,7 +2,7 @@ import pool from '../db/pool.js';
 import { simplifyDebts } from '../utils/debtSimplifier.js';
 
 // net = diya - hissa + (settlement me diya) - (settlement me liya)
-async function computeNets(groupId) {
+export async function computeNets(groupId) {
   const { rows } = await pool.query(
     `SELECT u.id AS "userId", u.name,
        COALESCE((SELECT SUM(p.paid_amount_paise) FROM expense_payers p

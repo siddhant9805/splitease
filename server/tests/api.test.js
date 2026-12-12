@@ -244,3 +244,9 @@ test('settlement: second pending payment to the same person is rejected (409)', 
     await api('PATCH', `/groups/${G}/settlements/${first.data.settlement.id}/reject`, { token: users.a.token });
   }
 });
+
+test('leave group: blocked while balance or pending exists', async () => {
+  // Balance is non-zero from earlier tests, so B cannot leave.
+  const r = await api('DELETE', `/groups/${G}/members/${users.b.id}`, { token: users.b.token });
+  assert.equal(r.status, 409);
+});

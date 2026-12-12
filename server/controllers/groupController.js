@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import pool from '../db/pool.js';
 import { logActivity } from '../utils/activity.js';
+import { computeNets } from './balanceController.js';
 
 const createSchema = z.object({
   name: z.string().min(1).max(60),
@@ -102,6 +103,34 @@ export async function removeMember(req, res) {
     return res.status(403).json({ error: 'Only admin can remove others' });
   }
   try {
+    // 1. Balance must be zero.
+    const nets = await computeNets(req.groupId);
+    const target = nets.find((n) => n.userId === targetId);
+    if (target && target.net !== 0) {
+      return res.status(409).json({ error: 'Settle up before leaving: this member still has a balance in the group.' });
+    }
+
+    // 2. No pending settlements involving this member.
+    const pending = await pool.query(
+      `SELECT 1 FROM settlements
+       WHERE group_id = $1 AND status = 'pending' AND (from_user = $2 OR to_user = $2) LIMIT 1`,
+      [req.groupId, targetId]
+    );
+    if (pending.rows[0]) {
+      return res.status(409).json({ error: 'There is a pending payment involving this member. Confirm or reject it first.' });
+    }
+
+    // 3. Do not leave the group without an admin (unless this is the last member).
+    const members = await pool.query(
+      `SELECT user_id, role FROM group_members WHERE group_id = $1 AND status = 'active'`,
+      [req.groupId]
+    );
+    const targetRow = members.rows.find((m) => m.user_id === targetId);
+    const otherAdmins = members.rows.filter((m) => m.role === 'admin' && m.user_id !== targetId);
+    if (targetRow?.role === 'admin' && otherAdmins.length === 0 && members.rows.length > 1) {
+      return res.status(409).json({ error: 'You are the only admin. Remove the other members first or make someone else admin.' });
+    }
+
     const { rowCount } = await pool.query(
       `UPDATE group_members SET status = 'left'
        WHERE group_id = $1 AND user_id = $2 AND status = 'active'`,
