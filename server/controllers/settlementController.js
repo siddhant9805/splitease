@@ -138,6 +138,41 @@ const resolveSettlement = (newStatus, action) => async (req, res) => {
     res.status(500).json({ error: 'Server error' });
   }
 };
+// Only the payer can cancel, and only while the settlement is still pending.
+export async function cancelSettlement(req, res) {
+  const sid = Number(req.params.sid);
+  if (!Number.isInteger(sid)) return res.status(400).json({ error: 'Invalid settlement id' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE settlements SET status = 'cancelled'
+       WHERE id = $1 AND group_id = $2 AND from_user = $3 AND status = 'pending'
+       RETURNING id, amount_paise AS "amountPaise", to_user AS "toUser"`,
+      [sid, req.groupId, req.userId]
+    );
+
+    if (!rows[0]) {
+      const cur = await pool.query(
+        'SELECT from_user, status FROM settlements WHERE id = $1 AND group_id = $2',
+        [sid, req.groupId]
+      );
+      if (!cur.rows[0]) return res.status(404).json({ error: 'Settlement not found' });
+      if (cur.rows[0].from_user !== req.userId) {
+        return res.status(403).json({ error: 'Only the payer can cancel this payment' });
+      }
+      return res.status(409).json({ error: `Already ${cur.rows[0].status}` });
+    }
+
+    await logActivity(pool, {
+      groupId: req.groupId, actorId: req.userId, action: 'settlement_cancelled',
+      details: { settlementId: sid, toUserId: rows[0].toUser, amountPaise: rows[0].amountPaise },
+    });
+    const out = await pool.query(`${SELECT_SETTLEMENT} WHERE st.id = $1`, [sid]);
+    res.json({ settlement: out.rows[0] });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
 
 export const confirmSettlement = resolveSettlement('confirmed', 'settlement_confirmed');
 export const rejectSettlement = resolveSettlement('rejected', 'settlement_rejected');

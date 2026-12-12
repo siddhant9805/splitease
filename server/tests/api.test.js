@@ -250,3 +250,26 @@ test('leave group: blocked while balance or pending exists', async () => {
   const r = await api('DELETE', `/groups/${G}/members/${users.b.id}`, { token: users.b.token });
   assert.equal(r.status, 409);
 });
+test('settlement: payer can cancel, receiver cannot, then a new one is allowed', async () => {
+  // Clear any leftover pending payment first.
+  const list = await api('GET', `/groups/${G}/settlements`, { token: users.a.token });
+  for (const s of list.data.settlements.filter((x) => x.status === 'pending')) {
+    await api('PATCH', `/groups/${G}/settlements/${s.id}/reject`, { token: users.a.token });
+  }
+
+  const created = await api('POST', `/groups/${G}/settlements`, {
+    token: users.b.token, body: { toUserId: users.a.id, amountPaise: 300 },
+  });
+  assert.equal(created.status, 201);
+  const path = `/groups/${G}/settlements/${created.data.settlement.id}/cancel`;
+
+  assert.equal((await api('PATCH', path, { token: users.a.token })).status, 403);
+  assert.equal((await api('PATCH', path, { token: users.b.token })).status, 200);
+  assert.equal((await api('PATCH', path, { token: users.b.token })).status, 409);
+
+  const again = await api('POST', `/groups/${G}/settlements`, {
+    token: users.b.token, body: { toUserId: users.a.id, amountPaise: 300 },
+  });
+  assert.equal(again.status, 201);
+  await api('PATCH', `/groups/${G}/settlements/${again.data.settlement.id}/cancel`, { token: users.b.token });
+});

@@ -36,6 +36,9 @@ export default function SettlementList({ groupId, settlements, currentUserId, on
                 <button className="secondary" disabled={busyId === s.id} onClick={() => resolve(s.id, 'reject')}>Reject</button>
               </span>
             )}
+            {s.status === 'pending' && s.fromUser === currentUserId && (
+              <button className="secondary" disabled={busyId === s.id} onClick={() => resolve(s.id, 'cancel')}>Cancel</button>
+            )}
           </li>
         ))}
       </ul>

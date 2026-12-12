@@ -70,3 +70,4 @@ button.secondary { background: #e5e7eb; color: #111827; }
 }
 .actions { margin-top: 8px; }
 .actions .secondary { margin-top: 0; }
+.status-cancelled { background: #e5e7eb; color: #374151; }
