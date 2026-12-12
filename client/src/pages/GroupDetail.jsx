@@ -3,11 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useFetch } from '../useFetch.js';
+import ExpenseForm from '../components/ExpenseForm.jsx';
+import ExpenseList from '../components/ExpenseList.jsx';
 
 export default function GroupDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const { data, error, loading, reload } = useFetch(`/groups/${id}`);
+  const expenses = useFetch(`/groups/${id}/expenses`);
   const [email, setEmail] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,9 +69,19 @@ export default function GroupDetail() {
         {formError && <p className="error">{formError}</p>}
       </section>
 
+      <ExpenseForm
+        key={members.length}
+        groupId={id}
+        members={members}
+        currentUserId={user.id}
+        onCreated={expenses.reload}
+      />
+
       <section className="panel">
         <h2>Expenses</h2>
-        <p className="muted">Coming in the next step.</p>
+        {expenses.loading && <p>Loading...</p>}
+        {expenses.error && <p className="error">{expenses.error}</p>}
+        {expenses.data && <ExpenseList expenses={expenses.data.expenses} members={members} />}
       </section>
     </>
   );
