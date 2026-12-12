@@ -273,3 +273,33 @@ test('settlement: payer can cancel, receiver cannot, then a new one is allowed',
   assert.equal(again.status, 201);
   await api('PATCH', `/groups/${G}/settlements/${again.data.settlement.id}/cancel`, { token: users.b.token });
 });
+test('expense: items split with tax shared in proportion', async () => {
+  const r = await api('POST', `/groups/${G}/expenses`, {
+    token: users.a.token,
+    body: {
+      title: 'Restaurant', amountPaise: 100000, splitType: 'items', extraPaise: 10000,
+      payers: [{ userId: users.a.id, paidPaise: 100000 }],
+      items: [
+        { name: 'Pizza', pricePaise: 60000, userIds: [users.a.id, users.b.id] },
+        { name: 'Pasta', pricePaise: 30000, userIds: [users.b.id] },
+      ],
+    },
+  });
+  assert.equal(r.status, 201);
+  const owed = Object.fromEntries(r.data.expense.splits.map((s) => [s.userId, s.owedPaise]));
+  // A: 30000 + 3333 share of tax, B: 60000 + 6667. Total must be exact.
+  assert.equal(owed[users.a.id] + owed[users.b.id], 100000);
+  assert.equal(r.data.expense.items.length, 2);
+
+  const bad = await api('POST', `/groups/${G}/expenses`, {
+    token: users.a.token,
+    body: {
+      title: 'Bad', amountPaise: 99999, splitType: 'items', extraPaise: 10000,
+      payers: [{ userId: users.a.id, paidPaise: 99999 }],
+      items: [{ name: 'Pizza', pricePaise: 60000, userIds: [users.a.id] }],
+    },
+  });
+  assert.equal(bad.status, 400);
+
+  await api('DELETE', `/groups/${G}/expenses/${r.data.expense.id}`, { token: users.a.token });
+});

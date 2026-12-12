@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { equalSplit, sumOf, weightedSplit} from './splitCalculator.js';
+import { equalSplit, weightedSplit, itemizedSplit, sumOf } from './splitCalculator.js';
 
 test('10000 paise 3 logon me', () => {
   const r = equalSplit(10000, [1, 2, 3]);
@@ -53,5 +53,40 @@ test('weighted total hamesha match kare (1000 random cases)', () => {
       weight: Math.floor(Math.random() * 100) + 1,
     }));
     assert.equal(sumOf(weightedSplit(total, weights).map((x) => x.owedPaise)), total);
+  }
+});
+test('itemized: pizza and pasta without extra', () => {
+  const r = itemizedSplit([
+    { pricePaise: 50000, userIds: [1, 2] },
+    { pricePaise: 40000, userIds: [2, 3] },
+  ]);
+  assert.deepEqual(r, [
+    { userId: 1, owedPaise: 25000 },
+    { userId: 2, owedPaise: 45000 },
+    { userId: 3, owedPaise: 20000 },
+  ]);
+});
+
+test('itemized: extra shared in proportion', () => {
+  const r = itemizedSplit([
+    { pricePaise: 50000, userIds: [1, 2] },
+    { pricePaise: 40000, userIds: [2, 3] },
+  ], 9000);
+  assert.deepEqual(r.map((x) => x.owedPaise), [27500, 49500, 22000]);
+});
+
+test('itemized: total always matches (500 random cases)', () => {
+  for (let i = 0; i < 500; i++) {
+    const n = Math.floor(Math.random() * 5) + 1;
+    const items = Array.from({ length: n }, () => {
+      const count = Math.floor(Math.random() * 4) + 1;
+      return {
+        pricePaise: Math.floor(Math.random() * 100000) + 1,
+        userIds: Array.from({ length: count }, (_, k) => k + 1),
+      };
+    });
+    const extra = Math.floor(Math.random() * 20000);
+    const total = items.reduce((s, it) => s + it.pricePaise, 0) + extra;
+    assert.equal(sumOf(itemizedSplit(items, extra).map((x) => x.owedPaise)), total);
   }
 });

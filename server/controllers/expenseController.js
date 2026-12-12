@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import pool from '../db/pool.js';
-import { equalSplit, weightedSplit, sumOf } from '../utils/splitCalculator.js';
+import { equalSplit, weightedSplit, itemizedSplit, sumOf } from '../utils/splitCalculator.js';
 import { logActivity } from '../utils/activity.js';
 
 const id = z.number().int().positive();
@@ -8,7 +8,7 @@ const id = z.number().int().positive();
 const baseSchema = z.object({
   title: z.string().min(1).max(100),
   amountPaise: id,
-  splitType: z.enum(['equal', 'exact', 'percentage', 'shares']),
+  splitType: z.enum(['equal', 'exact', 'percentage', 'shares', 'items']),
   category: z.string().max(30).optional(),
   notes: z.string().max(300).optional(),
   expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -17,13 +17,19 @@ const baseSchema = z.object({
   splits: z.array(z.object({ userId: id, owedPaise: z.number().int().min(0) })).min(1).optional(),
   percentages: z.array(z.object({ userId: id, basisPoints: z.number().int().min(0).max(10000) })).min(1).optional(),
   shares: z.array(z.object({ userId: id, shares: id })).min(1).optional(),
+  items: z.array(z.object({
+    name: z.string().min(1).max(60),
+    pricePaise: id,
+    userIds: z.array(id).min(1),
+  })).min(1).optional(),
+  extraPaise: z.number().int().min(0).optional(),
 });
 const addSchema = baseSchema;
 const editSchema = baseSchema.extend({ version: id });
 
 const hasDuplicates = (arr) => new Set(arr).size !== arr.length;
 
-// Splits banata hai aur saare rules check karta hai. Galti ho toh { error } deta hai.
+// Builds the splits and checks every rule. Returns { error } on a problem.
 function buildSplits(d) {
   let splits;
   if (d.splitType === 'equal') {
@@ -41,11 +47,19 @@ function buildSplits(d) {
     }
     splits = weightedSplit(d.amountPaise, d.percentages.map((p) => ({ userId: p.userId, weight: p.basisPoints })))
       .map((s) => ({ ...s, percentage: d.percentages.find((p) => p.userId === s.userId).basisPoints / 100 }));
-  } else {
+  } else if (d.splitType === 'shares') {
     if (!d.shares) return { error: 'shares required for shares split' };
     if (hasDuplicates(d.shares.map((s) => s.userId))) return { error: 'Duplicate users in shares' };
     splits = weightedSplit(d.amountPaise, d.shares.map((s) => ({ userId: s.userId, weight: s.shares })))
       .map((s) => ({ ...s, shares: d.shares.find((x) => x.userId === s.userId).shares }));
+  } else {
+    if (!d.items) return { error: 'items required for items split' };
+    if (d.items.some((it) => hasDuplicates(it.userIds))) return { error: 'Duplicate users in an item' };
+    const extra = d.extraPaise ?? 0;
+    if (sumOf(d.items.map((it) => it.pricePaise)) + extra !== d.amountPaise) {
+      return { error: 'Items plus extra must equal amount' };
+    }
+    splits = itemizedSplit(d.items, extra);
   }
 
   if (hasDuplicates(d.payers.map((p) => p.userId)) || hasDuplicates(splits.map((s) => s.userId))) {
@@ -70,8 +84,8 @@ async function allActiveMembers(client, groupId, userIds) {
   return rows.length === userIds.length;
 }
 
-async function insertChildren(client, expenseId, payers, splits) {
-  for (const p of payers) {
+async function insertChildren(client, expenseId, d, splits) {
+  for (const p of d.payers) {
     await client.query(
       'INSERT INTO expense_payers (expense_id, user_id, paid_amount_paise) VALUES ($1, $2, $3)',
       [expenseId, p.userId, p.paidPaise]
@@ -84,19 +98,40 @@ async function insertChildren(client, expenseId, payers, splits) {
       [expenseId, s.userId, s.owedPaise, s.percentage ?? null, s.shares ?? null]
     );
   }
+  if (d.splitType === 'items') {
+    for (const item of d.items) {
+      const { rows } = await client.query(
+        'INSERT INTO expense_items (expense_id, name, price_paise) VALUES ($1, $2, $3) RETURNING id',
+        [expenseId, item.name, item.pricePaise]
+      );
+      for (const userId of item.userIds) {
+        await client.query(
+          'INSERT INTO expense_item_assignments (item_id, user_id) VALUES ($1, $2)',
+          [rows[0].id, userId]
+        );
+      }
+    }
+  }
 }
 
-// expenses + payers + splits ek saath laata hai
+// expenses + payers + splits + items in one query
 async function fetchExpenses(groupId, expenseId = null) {
   const { rows } = await pool.query(
     `SELECT e.id, e.title, e.amount_paise AS "amountPaise", e.split_type AS "splitType",
             e.category, e.notes, e.expense_date::text AS "expenseDate", e.version,
+            e.extra_paise AS "extraPaise",
             e.created_by AS "createdBy", e.created_at AS "createdAt",
        COALESCE((SELECT json_agg(json_build_object('userId', p.user_id, 'paidPaise', p.paid_amount_paise))
                  FROM expense_payers p WHERE p.expense_id = e.id), '[]') AS payers,
        COALESCE((SELECT json_agg(json_build_object('userId', s.user_id, 'owedPaise', s.owed_amount_paise,
                                                    'percentage', s.percentage, 'shares', s.shares))
-                 FROM expense_splits s WHERE s.expense_id = e.id), '[]') AS splits
+                 FROM expense_splits s WHERE s.expense_id = e.id), '[]') AS splits,
+       COALESCE((SELECT json_agg(json_build_object(
+                   'name', i.name, 'pricePaise', i.price_paise,
+                   'userIds', (SELECT COALESCE(json_agg(a.user_id), '[]')
+                               FROM expense_item_assignments a WHERE a.item_id = i.id))
+                 ORDER BY i.id)
+                 FROM expense_items i WHERE i.expense_id = e.id), '[]') AS items
      FROM expenses e
      WHERE e.group_id = $1 AND e.is_deleted = false AND ($2::bigint IS NULL OR e.id = $2)
      ORDER BY e.expense_date DESC, e.id DESC`,
@@ -122,13 +157,13 @@ export async function addExpense(req, res) {
     await client.query('BEGIN');
     const { rows } = await client.query(
       `INSERT INTO expenses
-         (group_id, title, amount_paise, category, expense_date, notes, split_type, created_by)
-       VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8)
+         (group_id, title, amount_paise, category, expense_date, notes, split_type, extra_paise, created_by)
+       VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, $9)
        RETURNING id`,
       [req.groupId, d.title, d.amountPaise, d.category ?? null, d.expenseDate ?? null,
-       d.notes ?? null, d.splitType, req.userId]
+       d.notes ?? null, d.splitType, d.splitType === 'items' ? (d.extraPaise ?? 0) : 0, req.userId]
     );
-    await insertChildren(client, rows[0].id, d.payers, built.splits);
+    await insertChildren(client, rows[0].id, d, built.splits);
     await logActivity(client, { groupId: req.groupId, actorId: req.userId, action: 'expense_added', details: { expenseId: rows[0].id, title: d.title, amountPaise: d.amountPaise } });
     await client.query('COMMIT');
 
@@ -161,7 +196,7 @@ export async function updateExpense(req, res) {
     }
     await client.query('BEGIN');
 
-    // FOR UPDATE: jab tak hum edit kar rahe hain, koi aur isi row ko nahi chhed sakta
+    // FOR UPDATE: nobody else can change this row while we edit it
     const cur = await client.query(
       `SELECT created_by, version FROM expenses
        WHERE id = $1 AND group_id = $2 AND is_deleted = false FOR UPDATE`,
@@ -183,14 +218,15 @@ export async function updateExpense(req, res) {
     await client.query(
       `UPDATE expenses SET title = $1, amount_paise = $2, category = $3,
          expense_date = COALESCE($4::date, expense_date), notes = $5, split_type = $6,
-         version = version + 1, updated_at = now()
-       WHERE id = $7`,
+         extra_paise = $7, version = version + 1, updated_at = now()
+       WHERE id = $8`,
       [d.title, d.amountPaise, d.category ?? null, d.expenseDate ?? null,
-       d.notes ?? null, d.splitType, expenseId]
+       d.notes ?? null, d.splitType, d.splitType === 'items' ? (d.extraPaise ?? 0) : 0, expenseId]
     );
     await client.query('DELETE FROM expense_payers WHERE expense_id = $1', [expenseId]);
     await client.query('DELETE FROM expense_splits WHERE expense_id = $1', [expenseId]);
-    await insertChildren(client, expenseId, d.payers, built.splits);
+    await client.query('DELETE FROM expense_items WHERE expense_id = $1', [expenseId]);
+    await insertChildren(client, expenseId, d, built.splits);
     await logActivity(client, { groupId: req.groupId, actorId: req.userId, action: 'expense_updated', details: { expenseId, title: d.title, amountPaise: d.amountPaise } });
     await client.query('COMMIT');
 

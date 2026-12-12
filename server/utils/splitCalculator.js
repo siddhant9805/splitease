@@ -27,3 +27,18 @@ export function weightedSplit(totalPaise, weights) {
 
   return rows.map(({ userId, owedPaise }) => ({ userId, owedPaise }));
 }
+// items = [{ pricePaise, userIds }], extraPaise = tax/tip shared in proportion to item subtotals.
+// Returns [{ userId, owedPaise }] whose total is exactly sum(items) + extraPaise.
+export function itemizedSplit(items, extraPaise = 0) {
+  const subtotal = new Map();
+  for (const item of items) {
+    for (const s of equalSplit(item.pricePaise, item.userIds)) {
+      subtotal.set(s.userId, (subtotal.get(s.userId) ?? 0) + s.owedPaise);
+    }
+  }
+  const users = [...subtotal.keys()].sort((a, b) => a - b);
+  if (extraPaise === 0) return users.map((userId) => ({ userId, owedPaise: subtotal.get(userId) }));
+
+  const shares = weightedSplit(extraPaise, users.map((userId) => ({ userId, weight: subtotal.get(userId) })));
+  return shares.map((s) => ({ userId: s.userId, owedPaise: subtotal.get(s.userId) + s.owedPaise }));
+}
