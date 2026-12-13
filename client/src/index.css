@@ -76,3 +76,5 @@ button.secondary { background: #e5e7eb; color: #111827; }
 input[readonly] { background: #f3f4f6; }
 .chart { width: 100%; }
 h3 { margin: 16px 0 8px; font-size: 16px; }
+.filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.filters .row input, .filters .row select { flex: 1; min-width: 120px; }
