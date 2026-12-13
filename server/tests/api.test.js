@@ -303,3 +303,27 @@ test('expense: items split with tax shared in proportion', async () => {
 
   await api('DELETE', `/groups/${G}/expenses/${r.data.expense.id}`, { token: users.a.token });
 });
+
+test('reports: category and member totals add up', async () => {
+  const made = await api('POST', `/groups/${G}/expenses`, {
+    token: users.a.token,
+    body: {
+      title: 'Report test', amountPaise: 20000, splitType: 'equal', category: 'Food',
+      payers: [{ userId: users.a.id, paidPaise: 20000 }],
+      participants: [users.a.id, users.b.id],
+    },
+  });
+  assert.equal(made.status, 201);
+
+  const r = await api('GET', `/groups/${G}/reports/summary`, { token: users.a.token });
+  assert.equal(r.status, 200);
+  const sum = (rows, key) => rows.reduce((s, x) => s + x[key], 0);
+  assert.equal(sum(r.data.byCategory, 'totalPaise'), r.data.totalPaise);
+  assert.equal(sum(r.data.byMonth, 'totalPaise'), r.data.totalPaise);
+  assert.equal(sum(r.data.byMember, 'paidPaise'), r.data.totalPaise);
+  assert.equal(sum(r.data.byMember, 'owedPaise'), r.data.totalPaise);
+  assert.ok(r.data.byCategory.some((c) => c.category === 'Food'));
+
+  assert.equal((await api('GET', `/groups/${G}/reports/summary`, { token: users.c.token })).status, 403);
+  await api('DELETE', `/groups/${G}/expenses/${made.data.expense.id}`, { token: users.a.token });
+});

@@ -8,6 +8,7 @@ import ExpenseList from '../components/ExpenseList.jsx';
 import BalanceSummary from '../components/BalanceSummary.jsx';
 import SettlementList from '../components/SettlementList.jsx';
 import ActivityFeed from '../components/ActivityFeed.jsx';
+import Reports from '../components/Reports.jsx';
 
 export default function GroupDetail() {
   const { id } = useParams();
@@ -22,6 +23,7 @@ export default function GroupDetail() {
   const [email, setEmail] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const report = useFetch(`/groups/${id}/reports/summary`);
 
   if (loading) return <p>Loading...</p>;
   if (error) {
@@ -144,6 +146,12 @@ export default function GroupDetail() {
         <h2>Activity</h2>
         {activity.error && <p className="error">{activity.error}</p>}
         {activity.data && <ActivityFeed activity={activity.data.activity} />}
+      </section>
+
+      <section className="panel">
+        <h2>Reports</h2>
+        {report.error && <p className="error">{report.error}</p>}
+        {report.data && <Reports report={report.data} />}
       </section>
 
     </>

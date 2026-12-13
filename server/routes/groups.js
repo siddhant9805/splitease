@@ -8,12 +8,14 @@ import expenseRoutes from './expenses.js';
 import balanceRoutes from './balances.js';
 import settlementRoutes from './settlements.js';
 import { getActivity } from '../controllers/activityController.js';
+import reportRoutes from './reports.js';
 
 const router = Router();
 router.use(requireAuth);
 router.use('/:id/expenses', requireMember, expenseRoutes);
 router.use('/:id', requireMember, balanceRoutes);
 router.use('/:id/settlements', requireMember, settlementRoutes);
+router.use('/:id/reports', requireMember, reportRoutes);
 
 router.get('/:id/activity', requireMember, getActivity);
 router.post('/', createGroup);

@@ -4,6 +4,7 @@ import { toPaise, toRupeeString, formatMoney } from '../money.js';
 import { itemizedSplit, sumOf } from '../splitCalculator.js';
 
 const TYPES = ['equal', 'exact', 'percentage', 'shares', 'items'];
+const CATEGORIES = ['Food', 'Travel', 'Rent', 'Groceries', 'Entertainment', 'Utilities', 'Other'];
 
 // Builds the starting form values. When editing, pre-fill from the existing expense.
 function initialState(expense, members, currentUserId) {
@@ -12,6 +13,7 @@ function initialState(expense, members, currentUserId) {
     return {
       title: '',
       amount: '',
+      category: '',
       payerId: currentUserId,
       splitType: 'equal',
       included: Object.fromEntries(allIds.map((id) => [id, true])),
@@ -34,6 +36,7 @@ function initialState(expense, members, currentUserId) {
   return {
     title: expense.title,
     amount: toRupeeString(expense.amountPaise),
+    category: expense.category || '',
     payerId: expense.payers[0].userId,
     splitType: expense.splitType,
     included,
@@ -47,6 +50,7 @@ export default function ExpenseForm({ groupId, members, currentUserId, expense, 
   const start = initialState(expense, members, currentUserId);
   const [title, setTitle] = useState(start.title);
   const [amount, setAmount] = useState(start.amount);
+  const [category, setCategory] = useState(start.category);
   const [payerId, setPayerId] = useState(start.payerId);
   const [splitType, setSplitType] = useState(start.splitType);
   const [included, setIncluded] = useState(start.included);
@@ -91,6 +95,7 @@ export default function ExpenseForm({ groupId, members, currentUserId, expense, 
       title: title.trim(),
       amountPaise,
       splitType,
+      ...(category ? { category } : {}),
       payers: [{ userId: Number(payerId), paidPaise: amountPaise }],
     };
     if (splitType === 'equal') {
@@ -145,6 +150,7 @@ export default function ExpenseForm({ groupId, members, currentUserId, expense, 
         await api(`/groups/${groupId}/expenses`, { method: 'POST', body: payload });
         setTitle('');
         setAmount('');
+        setCategory('');
         setValues({});
         setItems([{ name: '', price: '', userIds: members.map((m) => m.id) }]);
         setExtra('');
@@ -182,6 +188,14 @@ export default function ExpenseForm({ groupId, members, currentUserId, expense, 
         Paid by
         <select value={payerId} onChange={(e) => setPayerId(e.target.value)}>
           {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+      </label>
+
+      <label className="field">
+        Category
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">None</option>
+          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
 
