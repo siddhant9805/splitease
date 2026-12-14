@@ -1,0 +1,51 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(30, 27, 75, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 16px;
+  overflow-y: auto;
+}
+
+.dialog {
+  width: 100%;
+  max-width: 580px;
+  background: #fff;
+  border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(30, 27, 75, 0.35);
+  overflow: hidden;
+  margin: auto 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  color: #fff;
+  background: linear-gradient(90deg, #8b5cf6 0%, #3b82f6 55%, #10b981 100%);
+}
+.title { margin: 0; font-size: 18px; font-weight: 700; }
+.close {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+
+.body { padding: 20px 22px 22px; }
+
+@media (max-width: 600px) {
+  .overlay { padding: 12px 8px; }
+  .body { padding: 16px; }
+}

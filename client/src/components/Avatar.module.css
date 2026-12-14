@@ -1,0 +1,15 @@
+.avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    color: #fff;
+    font-weight: 700;
+    user-select: none;
+}
+
+.ring {
+    border: 2px solid #fff;
+    box-shadow: 0 2px 6px rgba(30, 27, 75, 0.2);
+}

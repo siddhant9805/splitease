@@ -1,85 +1,120 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { categoryMeta } from '../categories.js';
 import { formatMoney } from '../money.js';
 import ExpenseForm from './ExpenseForm.jsx';
+import Modal from './Modal.jsx';
+import styles from './ExpenseList.module.css';
+
+// "equal" is the default, so it gets no label. Only unusual splits are shown.
+const SPLIT_LABELS = {
+  exact: 'Exact amounts',
+  percent: 'By percentage',
+  percentage: 'By percentage',
+  shares: 'By shares',
+  items: 'By items',
+};
+
+// Formats "2026-12-10" as "10 Dec" without any timezone shifting.
+function shortDate(value) {
+  const [y, m, d] = String(value).slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return String(value);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
 
 export default function ExpenseList({ groupId, expenses, members, currentUserId, isAdmin, onChanged }) {
-    const [error, setError] = useState('');
-    const [busyId, setBusyId] = useState(null);
-    const [editingId, setEditingId] = useState(null);
-    const nameOf = (id) => members.find((m) => m.id === id)?.name ?? `User ${id}`;
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const nameOf = (id) => (id === currentUserId ? 'You' : members.find((m) => m.id === id)?.name ?? `User ${id}`);
 
-    async function remove(expense) {
-        if (!window.confirm(`Delete "${expense.title}"?`)) return;
-        setBusyId(expense.id);
-        setError('');
-        try {
-            await api(`/groups/${groupId}/expenses/${expense.id}`, { method: 'DELETE' });
-            onChanged();
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setBusyId(null);
-        }
+  async function remove(expense) {
+    if (!window.confirm(`Delete "${expense.title}"?`)) return;
+    setBusyId(expense.id);
+    setError('');
+    try {
+      await api(`/groups/${groupId}/expenses/${expense.id}`, { method: 'DELETE' });
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId(null);
     }
+  }
 
-    if (expenses.length === 0) return <p className="muted">No expenses yet.</p>;
+  if (expenses.length === 0) return <p className="muted">No expenses yet.</p>;
 
-    return (
-        <>
-            {error && <p className="error">{error}</p>}
-            <ul className="list">
-                {expenses.map((e) => {
-                    const canManage = e.createdBy === currentUserId || isAdmin;
-                    const multiPayer = e.payers.length > 1;
+  const editingExpense = expenses.find((e) => e.id === editingId);
 
-                    if (editingId === e.id) {
-                        return (
-                            <li key={e.id}>
-                                <ExpenseForm
-                                    groupId={groupId}
-                                    members={members}
-                                    currentUserId={currentUserId}
-                                    expense={e}
-                                    onCancel={() => setEditingId(null)}
-                                    onCreated={() => { setEditingId(null); onChanged(); }}
-                                />
-                                {e.splitType === 'items' && e.items.length > 0 && (
-                                    <div className="muted small-text">
-                                        Items: {e.items.map((it) => `${it.name} ${formatMoney(it.pricePaise)}`).join(' · ')}
-                                        {e.extraPaise > 0 && ` · tax/tip ${formatMoney(e.extraPaise)}`}
-                                    </div>
-                                )}
-                            </li>
-                        );
-                    }
+  return (
+    <>
+      {error && <p className="error">{error}</p>}
+      <ul className={styles.list}>
+        {expenses.map((e) => {
+          const canManage = e.createdBy === currentUserId || isAdmin;
+          const multiPayer = e.payers.length > 1;
 
-                    return (
-                        <li key={e.id}>
-                            <div className="row between">
-                                <strong>{e.title}</strong>
-                                <strong>{formatMoney(e.amountPaise)}</strong>
-                            </div>
-                            <div className="muted">
-                                {e.expenseDate} · paid by {e.payers.map((p) => nameOf(p.userId)).join(', ')} · split {e.splitType}
-                            </div>
-                            <div className="muted small-text">
-                                {e.splits.map((s) => `${nameOf(s.userId)} ${formatMoney(s.owedPaise)}`).join(' · ')}
-                            </div>
-                            {canManage && (
-                                <div className="row actions">
-                                    {multiPayer
-                                        ? <span className="muted small-text">Multiple payers: editing is not supported in the UI yet.</span>
-                                        : <button className="secondary" onClick={() => setEditingId(e.id)}>Edit</button>}
-                                    <button className="secondary" disabled={busyId === e.id} onClick={() => remove(e)}>
-                                        {busyId === e.id ? 'Deleting...' : 'Delete'}
-                                    </button>
-                                </div>
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
-        </>
-    );
+          const cat = categoryMeta(e.category);
+          const paid = e.payers.find((p) => p.userId === currentUserId)?.paidPaise ?? 0;
+          const owed = e.splits.find((s) => s.userId === currentUserId)?.owedPaise ?? 0;
+          const involved = paid > 0 || owed > 0;
+          const net = paid - owed;
+
+          const payerText =
+            e.payers.length === 1
+              ? nameOf(e.payers[0].userId)
+              : `${nameOf(e.payers[0].userId)} +${e.payers.length - 1}`;
+
+          let badge = { text: 'Not involved', cls: styles.neutral };
+          if (involved && net > 0) badge = { text: `You lent ${formatMoney(net)}`, cls: styles.good };
+          else if (involved && net < 0) badge = { text: `You owe ${formatMoney(-net)}`, cls: styles.bad };
+          else if (involved) badge = { text: 'Even', cls: styles.neutral };
+
+          const splitLabel = SPLIT_LABELS[e.splitType];
+
+          return (
+            <li key={e.id} className={styles.row}>
+              <div className={styles.icon} style={{ background: cat.bg }} aria-hidden="true">{cat.emoji}</div>
+
+              <div className={styles.main}>
+                <span className={styles.title}>{e.title}</span>
+                <span className={styles.meta}>{shortDate(e.expenseDate)} · Paid by {payerText}</span>
+                {canManage && (
+                  <span className={styles.actions}>
+                    {multiPayer
+                      ? <span className="muted small-text">Multiple payers: editing is not supported in the UI yet.</span>
+                      : <button className={styles.textBtn} onClick={() => setEditingId(e.id)}>Edit</button>}
+                    <button className={styles.textBtn} disabled={busyId === e.id} onClick={() => remove(e)}>
+                      {busyId === e.id ? 'Deleting...' : 'Delete'}
+                    </button>
+                  </span>
+                )}
+              </div>
+
+              <div className={styles.right}>
+                <span className={styles.amount}>{formatMoney(e.amountPaise)}</span>
+                <span className={styles.badges}>
+                  {splitLabel && <span className={`${styles.pill} ${styles.split}`}>{splitLabel}</span>}
+                  <span className={`${styles.pill} ${badge.cls}`}>{badge.text}</span>
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {editingExpense && (
+        <Modal title="✏️ Edit Expense" onClose={() => setEditingId(null)}>
+          <ExpenseForm
+            groupId={groupId}
+            members={members}
+            currentUserId={currentUserId}
+            expense={editingExpense}
+            onCancel={() => setEditingId(null)}
+            onCreated={() => { setEditingId(null); onChanged(); }}
+          />
+        </Modal>
+      )}
+    </>
+  );
 }

@@ -1,10 +1,18 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { CATEGORIES } from '../categories.js';
 import { toPaise, toRupeeString, formatMoney } from '../money.js';
 import { itemizedSplit, sumOf } from '../splitCalculator.js';
+import Avatar from './Avatar.jsx';
+import styles from './ExpenseForm.module.css';
 
-const TYPES = ['equal', 'exact', 'percentage', 'shares', 'items'];
-const CATEGORIES = ['Food', 'Travel', 'Rent', 'Groceries', 'Entertainment', 'Utilities', 'Other'];
+const TYPES = [
+  { value: 'equal', label: 'Split Equally', emoji: '⚡' },
+  { value: 'exact', label: 'Exact Amounts', emoji: '🧮' },
+  { value: 'percentage', label: 'Percentages', emoji: '📊' },
+  { value: 'shares', label: 'Custom Shares', emoji: '⚖️' },
+  { value: 'items', label: 'By Items', emoji: '🧾' },
+];
 
 // Builds the starting form values. When editing, pre-fill from the existing expense.
 function initialState(expense, members, currentUserId) {
@@ -90,6 +98,15 @@ export default function ExpenseForm({ groupId, members, currentUserId, expense, 
     : null;
   const nameOf = (id) => members.find((m) => m.id === id)?.name ?? `User ${id}`;
 
+  // Quick preview for the equal split cards (the server does the real calculation).
+  const equalIds = members.filter((m) => included[m.id]).map((m) => m.id);
+  function equalShare(id) {
+    if (amountPaise === null || amountPaise <= 0 || !included[id] || equalIds.length === 0) return null;
+    const base = Math.floor(amountPaise / equalIds.length);
+    const rem = amountPaise % equalIds.length;
+    return base + (equalIds.indexOf(id) < rem ? 1 : 0);
+  }
+
   function buildPayload() {
     const base = {
       title: title.trim(),
@@ -148,12 +165,6 @@ export default function ExpenseForm({ groupId, members, currentUserId, expense, 
         });
       } else {
         await api(`/groups/${groupId}/expenses`, { method: 'POST', body: payload });
-        setTitle('');
-        setAmount('');
-        setCategory('');
-        setValues({});
-        setItems([{ name: '', price: '', userIds: members.map((m) => m.id) }]);
-        setExtra('');
       }
       onCreated();
     } catch (err) {
@@ -173,104 +184,176 @@ export default function ExpenseForm({ groupId, members, currentUserId, expense, 
   };
 
   return (
-    <form className="panel" onSubmit={submit}>
-      <h2>{editing ? 'Edit expense' : 'Add expense'}</h2>
-      <div className="row">
-        <input placeholder="What was it for?" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={100} />
-        {isItems ? (
-          <input value={itemsTotal === null ? '' : formatMoney(itemsTotal)} placeholder="Total (auto)" readOnly />
-        ) : (
-          <input placeholder="Amount (₹)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-        )}
+    <form className={styles.form} onSubmit={submit}>
+      <label className={styles.whatBox}>
+        <span className={styles.whatLabel}>What did you spend on?</span>
+        <input
+          placeholder="e.g. 🍤 Seafood dinner"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          required
+          maxLength={100}
+          autoFocus
+        />
+      </label>
+
+      <div>
+        <span className={styles.label}>Amount:</span>
+        <div className={styles.amountRow}>
+          <span className={styles.rupee}>₹</span>
+          {isItems ? (
+            <input
+              aria-label="Total amount"
+              value={itemsTotal === null ? '' : toRupeeString(itemsTotal)}
+              placeholder="Auto from items"
+              readOnly
+            />
+          ) : (
+            <input
+              aria-label="Amount in rupees"
+              placeholder="0"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              required
+            />
+          )}
+        </div>
       </div>
 
-      <label className="field">
-        Paid by
+      <label>
+        <span className={styles.label}>Who paid?</span>
         <select value={payerId} onChange={(e) => setPayerId(e.target.value)}>
-          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.id === currentUserId ? `Paid by You (${m.name})` : `Paid by ${m.name}`}
+            </option>
+          ))}
         </select>
       </label>
 
-      <label className="field">
-        Category
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">None</option>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </label>
+      <div>
+        <span className={styles.label}>Category</span>
+        <div className={styles.pills} role="group" aria-label="Category">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              className={`${styles.pill} ${category === c.name ? styles.pillOn : ''}`}
+              aria-pressed={category === c.name}
+              onClick={() => setCategory(category === c.name ? '' : c.name)}
+            >
+              {c.emoji} {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <label className="field">
-        Split
-        <select value={splitType} onChange={(e) => { setSplitType(e.target.value); setValues({}); }}>
-          {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-      </label>
+      <div>
+        <span className={styles.label}>How to split?</span>
+        <div className={styles.pills} role="group" aria-label="Split type">
+          {TYPES.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              className={`${styles.pill} ${splitType === t.value ? styles.pillOn : ''}`}
+              aria-pressed={splitType === t.value}
+              onClick={() => { setSplitType(t.value); setValues({}); }}
+            >
+              {t.emoji} {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {isItems ? (
-        <>
+        <div className={styles.members} style={{ display: 'flex', flexDirection: 'column' }}>
           {items.map((it, index) => (
-            <div key={index} className="item-box">
-              <div className="row">
-                <input placeholder="Item name" value={it.name} onChange={(e) => updateItem(index, { name: e.target.value })} maxLength={60} />
-                <input className="small" placeholder="₹ price" inputMode="decimal" value={it.price} onChange={(e) => updateItem(index, { price: e.target.value })} />
+            <div key={index} className={styles.itemBox}>
+              <div className={styles.itemRow}>
+                <input placeholder="Item name" aria-label="Item name" value={it.name} onChange={(e) => updateItem(index, { name: e.target.value })} maxLength={60} />
+                <input className={styles.itemPrice} placeholder="₹ price" aria-label="Item price" inputMode="decimal" value={it.price} onChange={(e) => updateItem(index, { price: e.target.value })} />
                 {items.length > 1 && (
                   <button type="button" className="secondary" onClick={() => setItems(items.filter((_, i) => i !== index))}>Remove</button>
                 )}
               </div>
-              <div className="row chips">
+              <div className={styles.itemWho}>
                 {members.map((m) => (
                   <label key={m.id}>
-                    <input type="checkbox" checked={it.userIds.includes(m.id)} onChange={() => toggleItemUser(index, m.id)} />
-                    {' '}{m.name}
+                    <input className={styles.check} type="checkbox" checked={it.userIds.includes(m.id)} onChange={() => toggleItemUser(index, m.id)} />
+                    {m.name}
                   </label>
                 ))}
               </div>
             </div>
           ))}
-          <button type="button" className="secondary" onClick={() => setItems([...items, { name: '', price: '', userIds: members.map((m) => m.id) }])}>
-            Add item
+          <button
+            type="button"
+            className={`secondary ${styles.addItem}`}
+            onClick={() => setItems([...items, { name: '', price: '', userIds: members.map((m) => m.id) }])}
+          >
+            + Add item
           </button>
-          <label className="field">
-            Tax / tip (shared in proportion)
-            <input inputMode="decimal" placeholder="₹ 0" value={extra} onChange={(e) => setExtra(e.target.value)} />
+          <label>
+            <span className={styles.label}>Tax / tip (shared in proportion)</span>
+            <input className={styles.extraInput} inputMode="decimal" placeholder="₹ 0" value={extra} onChange={(e) => setExtra(e.target.value)} />
           </label>
           {preview && (
-            <p className="ok">
-              {preview.map((p) => `${nameOf(p.userId)} ${formatMoney(p.owedPaise)}`).join(' · ')}
-            </p>
+            <p className="ok">{preview.map((p) => `${nameOf(p.userId)} ${formatMoney(p.owedPaise)}`).join(' · ')}</p>
           )}
-        </>
+        </div>
       ) : (
-        <ul className="list">
-          {members.map((m) => (
-            <li key={m.id} className="row split-row">
-              {splitType === 'equal' ? (
-                <label>
-                  <input type="checkbox" checked={!!included[m.id]} onChange={(e) => setIncluded({ ...included, [m.id]: e.target.checked })} />
-                  {' '}{m.name}
-                </label>
-              ) : (
-                <>
-                  <span>{m.name}</span>
-                  <input
-                    className="small"
-                    inputMode="decimal"
-                    placeholder={splitType === 'exact' ? '₹ amount' : splitType === 'percentage' ? '% share' : 'shares'}
-                    value={values[m.id] || ''}
-                    onChange={(e) => setValue(m.id, e.target.value)}
-                  />
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div>
+          <span className={styles.label}>
+            {splitType === 'equal' ? `Split among ${equalIds.length} ${equalIds.length === 1 ? 'person' : 'friends'}` : 'Enter each person’s part'}
+          </span>
+          <div className={styles.members}>
+            {members.map((m) => {
+              const share = splitType === 'equal' ? equalShare(m.id) : null;
+              const on = splitType === 'equal' ? !!included[m.id] : !!values[m.id];
+              return (
+                <div key={m.id} className={`${styles.member} ${on ? styles.memberOn : ''}`}>
+                  <div className={styles.memberTop}>
+                    <Avatar id={m.id} name={m.name} size={30} />
+                    <span className={styles.memberName}>{m.name}</span>
+                    {splitType === 'equal' && (
+                      <input
+                        className={styles.check}
+                        type="checkbox"
+                        aria-label={`Include ${m.name}`}
+                        checked={!!included[m.id]}
+                        onChange={(e) => setIncluded({ ...included, [m.id]: e.target.checked })}
+                      />
+                    )}
+                  </div>
+                  {splitType === 'equal' ? (
+                    <span className={styles.memberAmount}>{share === null ? 'Not included' : formatMoney(share)}</span>
+                  ) : (
+                    <input
+                      className={styles.memberInput}
+                      inputMode="decimal"
+                      aria-label={`${m.name}'s part`}
+                      placeholder={splitType === 'exact' ? '₹ amount' : splitType === 'percentage' ? '% share' : 'shares'}
+                      value={values[m.id] || ''}
+                      onChange={(e) => setValue(m.id, e.target.value)}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {splitType === 'equal' && <p className={styles.hint}>✨ Split automatically, no math required.</p>}
+        </div>
       )}
 
       {info && <p className={info.ok ? 'ok' : 'warn'}>{info.text}</p>}
       {error && <p className="error">{error}</p>}
-      <div className="row">
-        <button disabled={busy}>{busy ? 'Saving...' : editing ? 'Save changes' : 'Add expense'}</button>
-        {editing && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
+
+      <div className={styles.footer}>
+        <button type="button" className={styles.cancel} onClick={onCancel}>Cancel</button>
+        <button className={styles.save} disabled={busy}>
+          {busy ? 'Saving...' : editing ? '✨ Save changes ✨' : '✨ Save & Split Bill ✨'}
+        </button>
       </div>
     </form>
   );

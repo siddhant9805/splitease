@@ -1,54 +1,42 @@
-import { Bar, BarChart, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatMoney } from '../money.js';
 
-const COLORS = ['#4f46e5', '#16a34a', '#f59e0b', '#dc2626', '#0891b2', '#9333ea', '#6b7280'];
+// Short axis labels: 1.2k, 3.4L, 5.6Cr.
+function axisLabel(rupees) {
+  if (rupees >= 1e7) return `${(rupees / 1e7).toFixed(1)}Cr`;
+  if (rupees >= 1e5) return `${(rupees / 1e5).toFixed(1)}L`;
+  if (rupees >= 1e3) return `${(rupees / 1e3).toFixed(0)}k`;
+  return String(rupees);
+}
 
+// A one-month chart says nothing, so this card only appears from two months of data.
 export default function Reports({ report }) {
-  if (report.totalPaise === 0) return <p className="muted">No expenses to report yet.</p>;
+  if (report.byMonth.length < 2) return null;
 
   // Chart libraries want rupees; paise stay integers everywhere else.
-  const categories = report.byCategory.map((c) => ({ name: c.category, value: c.totalPaise / 100 }));
   const months = report.byMonth.map((m) => ({ month: m.month, total: m.totalPaise / 100 }));
   const rupee = (v) => formatMoney(Math.round(v * 100));
 
   return (
-    <>
-      <p>Total spent: <strong>{formatMoney(report.totalPaise)}</strong></p>
-
-      <h3>By category</h3>
-      <div className="chart">
-        <ResponsiveContainer width="100%" height={260}>
-          <PieChart>
-            <Pie data={categories} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90}>
-              {categories.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-            </Pie>
-            <Tooltip formatter={rupee} />
-            <Legend />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-
-      <h3>By month</h3>
-      <div className="chart">
+    <section className="panel" style={{ marginTop: 24 }}>
+      <h2>Monthly Trend</h2>
+      <div style={{ width: '100%' }}>
         <ResponsiveContainer width="100%" height={240}>
           <BarChart data={months}>
-            <XAxis dataKey="month" />
-            <YAxis />
-            <Tooltip formatter={rupee} />
-            <Bar dataKey="total" fill="#4f46e5" />
+            <defs>
+              <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#7c5cff" />
+                <stop offset="100%" stopColor="#4f46e5" />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+            <XAxis dataKey="month" tickLine={false} axisLine={false} />
+            <YAxis width={56} tickFormatter={axisLabel} tickLine={false} axisLine={false} />
+            <Tooltip formatter={rupee} cursor={{ fill: 'rgba(124, 92, 255, 0.08)' }} />
+            <Bar dataKey="total" fill="url(#barGrad)" radius={[8, 8, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
-
-      <h3>By member</h3>
-      <ul className="list">
-        {report.byMember.map((m) => (
-          <li key={m.userId} className="row between">
-            <strong>{m.name}</strong>
-            <span className="muted">paid {formatMoney(m.paidPaise)} · share {formatMoney(m.owedPaise)}</span>
-          </li>
-        ))}
-      </ul>
-    </>
+    </section>
   );
 }

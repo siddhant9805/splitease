@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
+import AuthLayout from '../components/AuthLayout.jsx';
+import styles from './Auth.module.css';
 
 export default function Login() {
   const { login } = useAuth();
@@ -26,13 +28,17 @@ export default function Login() {
   }
 
   return (
-    <form className="card" onSubmit={submit}>
-      <h1>Login</h1>
-      {error && <p className="error">{error}</p>}
-      <input name="email" type="email" placeholder="Email" value={form.email} onChange={change} required />
-      <input name="password" type="password" placeholder="Password" value={form.password} onChange={change} required />
-      <button disabled={busy}>{busy ? 'Please wait...' : 'Login'}</button>
-      <p>New here? <Link to="/signup">Sign up</Link></p>
-    </form>
+    <AuthLayout
+      title="Welcome back 👋"
+      subtitle="Log in to see your groups and balances."
+      footer={<>New here? <Link to="/signup">Sign up</Link></>}
+    >
+      <form className={styles.form} onSubmit={submit}>
+        {error && <p className="error">{error}</p>}
+        <input name="email" type="email" placeholder="Email" aria-label="Email" value={form.email} onChange={change} required />
+        <input name="password" type="password" placeholder="Password" aria-label="Password" value={form.password} onChange={change} required />
+        <button className={styles.submit} disabled={busy}>{busy ? 'Please wait...' : 'Login'}</button>
+      </form>
+    </AuthLayout>
   );
 }

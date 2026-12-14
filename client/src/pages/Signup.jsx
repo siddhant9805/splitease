@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
+import AuthLayout from '../components/AuthLayout.jsx';
+import styles from './Auth.module.css';
 
 export default function Signup() {
   const { register } = useAuth();
@@ -26,14 +28,18 @@ export default function Signup() {
   }
 
   return (
-    <form className="card" onSubmit={submit}>
-      <h1>Sign up</h1>
-      {error && <p className="error">{error}</p>}
-      <input name="name" placeholder="Name" value={form.name} onChange={change} required minLength={2} />
-      <input name="email" type="email" placeholder="Email" value={form.email} onChange={change} required />
-      <input name="password" type="password" placeholder="Password (min 8 characters)" value={form.password} onChange={change} required minLength={8} />
-      <button disabled={busy}>{busy ? 'Please wait...' : 'Sign up'}</button>
-      <p>Already have an account? <Link to="/login">Log in</Link></p>
-    </form>
+    <AuthLayout
+      title="Create your account"
+      subtitle="Start splitting expenses with friends in a minute."
+      footer={<>Already have an account? <Link to="/login">Log in</Link></>}
+    >
+      <form className={styles.form} onSubmit={submit}>
+        {error && <p className="error">{error}</p>}
+        <input name="name" placeholder="Name" aria-label="Name" value={form.name} onChange={change} required minLength={2} />
+        <input name="email" type="email" placeholder="Email" aria-label="Email" value={form.email} onChange={change} required />
+        <input name="password" type="password" placeholder="Password (min 8 characters)" aria-label="Password" value={form.password} onChange={change} required minLength={8} />
+        <button className={styles.submit} disabled={busy}>{busy ? 'Please wait...' : 'Sign up'}</button>
+      </form>
+    </AuthLayout>
   );
 }
