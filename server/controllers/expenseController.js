@@ -114,8 +114,36 @@ async function insertChildren(client, expenseId, d, splits) {
   }
 }
 
+// Builds the WHERE clause from optional filters. Every value is a query parameter.
+export function buildFilter(groupId, query, expenseId = null) {
+  const where = ['e.group_id = $1', 'e.is_deleted = false'];
+  const params = [groupId];
+  const add = (sql, value) => {
+    params.push(value);
+    where.push(sql.replace('?', `$${params.length}`));
+  };
+
+  if (expenseId !== null) add('e.id = ?', expenseId);
+  if (query.q) add(`e.title ILIKE '%' || ? || '%'`, String(query.q).slice(0, 100));
+  if (query.category) add('e.category = ?', String(query.category));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(query.from || '')) add('e.expense_date >= ?::date', query.from);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(query.to || '')) add('e.expense_date <= ?::date', query.to);
+  if (/^\d+$/.test(query.minPaise || '')) add('e.amount_paise >= ?', Number(query.minPaise));
+  if (/^\d+$/.test(query.maxPaise || '')) add('e.amount_paise <= ?', Number(query.maxPaise));
+  if (/^\d+$/.test(query.paidBy || '')) {
+    add('EXISTS (SELECT 1 FROM expense_payers fp WHERE fp.expense_id = e.id AND fp.user_id = ?)', Number(query.paidBy));
+  }
+  return { where: where.join(' AND '), params };
+}
+
 // expenses + payers + splits + items in one query
-async function fetchExpenses(groupId, expenseId = null) {
+async function fetchExpenses(groupId, { expenseId = null, query = {}, limit = null, offset = 0 } = {}) {
+  const { where, params } = buildFilter(groupId, query, expenseId);
+  let paging = '';
+  if (limit !== null) {
+    params.push(limit, offset);
+    paging = `LIMIT $${params.length - 1} OFFSET $${params.length}`;
+  }
   const { rows } = await pool.query(
     `SELECT e.id, e.title, e.amount_paise AS "amountPaise", e.split_type AS "splitType",
             e.category, e.notes, e.expense_date::text AS "expenseDate", e.version,
@@ -133,11 +161,23 @@ async function fetchExpenses(groupId, expenseId = null) {
                  ORDER BY i.id)
                  FROM expense_items i WHERE i.expense_id = e.id), '[]') AS items
      FROM expenses e
-     WHERE e.group_id = $1 AND e.is_deleted = false AND ($2::bigint IS NULL OR e.id = $2)
-     ORDER BY e.expense_date DESC, e.id DESC`,
-    [groupId, expenseId]
+     WHERE ${where}
+     ORDER BY e.expense_date DESC, e.id DESC
+     ${paging}`,
+    params
   );
   return rows;
+}
+
+async function countExpenses(groupId, query) {
+  const { where, params } = buildFilter(groupId, query);
+  const { rows } = await pool.query(`SELECT COUNT(*)::int AS total FROM expenses e WHERE ${where}`, params);
+  return rows[0].total;
+}
+
+// Used by the CSV export: same filters, no paging.
+export async function fetchAllForExport(groupId, query) {
+  return fetchExpenses(groupId, { query });
 }
 
 export async function addExpense(req, res) {
@@ -167,7 +207,7 @@ export async function addExpense(req, res) {
     await logActivity(client, { groupId: req.groupId, actorId: req.userId, action: 'expense_added', details: { expenseId: rows[0].id, title: d.title, amountPaise: d.amountPaise } });
     await client.query('COMMIT');
 
-    const [expense] = await fetchExpenses(req.groupId, rows[0].id);
+    const [expense] = await fetchExpenses(req.groupId, { expenseId: rows[0].id });
     res.status(201).json({ expense });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -230,7 +270,7 @@ export async function updateExpense(req, res) {
     await logActivity(client, { groupId: req.groupId, actorId: req.userId, action: 'expense_updated', details: { expenseId, title: d.title, amountPaise: d.amountPaise } });
     await client.query('COMMIT');
 
-    const [expense] = await fetchExpenses(req.groupId, expenseId);
+    const [expense] = await fetchExpenses(req.groupId, { expenseId });
     res.json({ expense });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -242,8 +282,14 @@ export async function updateExpense(req, res) {
 }
 
 export async function listExpenses(req, res) {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const offset = Math.max(Number(req.query.offset) || 0, 0);
   try {
-    res.json({ expenses: await fetchExpenses(req.groupId) });
+    const [expenses, total] = await Promise.all([
+      fetchExpenses(req.groupId, { query: req.query, limit, offset }),
+      countExpenses(req.groupId, req.query),
+    ]);
+    res.json({ expenses, total, limit, offset });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -254,7 +300,7 @@ export async function getExpense(req, res) {
   const expenseId = Number(req.params.expenseId);
   if (!Number.isInteger(expenseId)) return res.status(400).json({ error: 'Invalid expense id' });
   try {
-    const [expense] = await fetchExpenses(req.groupId, expenseId);
+    const [expense] = await fetchExpenses(req.groupId, { expenseId });
     if (!expense) return res.status(404).json({ error: 'Expense not found' });
     res.json({ expense });
   } catch (err) {

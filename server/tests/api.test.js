@@ -327,3 +327,44 @@ test('reports: category and member totals add up', async () => {
   assert.equal((await api('GET', `/groups/${G}/reports/summary`, { token: users.c.token })).status, 403);
   await api('DELETE', `/groups/${G}/expenses/${made.data.expense.id}`, { token: users.a.token });
 });
+test('expenses: filters, pagination and csv export', async () => {
+  const mk = (title, amountPaise, category) => api('POST', `/groups/${G}/expenses`, {
+    token: users.a.token,
+    body: {
+      title, amountPaise, splitType: 'equal', category,
+      payers: [{ userId: users.a.id, paidPaise: amountPaise }],
+      participants: [users.a.id, users.b.id],
+    },
+  });
+  const one = await mk('Filter Pizza, "special"', 12000, 'Food');
+  const two = await mk('=Filter Cab', 30000, 'Travel');
+  assert.equal(one.status, 201);
+  assert.equal(two.status, 201);
+
+  const byText = await api('GET', `/groups/${G}/expenses?q=filter%20pizza`, { token: users.a.token });
+  assert.equal(byText.data.expenses.length, 1);
+
+  const byCat = await api('GET', `/groups/${G}/expenses?category=Travel&minPaise=20000`, { token: users.a.token });
+  assert.ok(byCat.data.expenses.every((e) => e.category === 'Travel' && e.amountPaise >= 20000));
+
+  const none = await api('GET', `/groups/${G}/expenses?maxPaise=1`, { token: users.a.token });
+  assert.equal(none.data.total, 0);
+
+  const page = await api('GET', `/groups/${G}/expenses?limit=1&offset=0`, { token: users.a.token });
+  assert.equal(page.data.expenses.length, 1);
+  assert.ok(page.data.total >= 2);
+
+  const sqli = await api('GET', `/groups/${G}/expenses?q=${encodeURIComponent("'; DROP TABLE expenses; --")}`, { token: users.a.token });
+  assert.equal(sqli.status, 200);
+
+  const res = await fetch(`${base}/groups/${G}/export?q=filter`, { headers: { Authorization: `Bearer ${users.a.token}` } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/csv/);
+  const text = await res.text();
+  assert.ok(text.includes('"Filter Pizza, ""special"""'));
+  assert.ok(text.includes("'=Filter Cab"));
+
+  assert.equal((await api('GET', `/groups/${G}/export`, { token: users.c.token })).status, 403);
+
+  for (const r of [one, two]) await api('DELETE', `/groups/${G}/expenses/${r.data.expense.id}`, { token: users.a.token });
+});

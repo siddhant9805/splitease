@@ -9,6 +9,7 @@ import balanceRoutes from './balances.js';
 import settlementRoutes from './settlements.js';
 import { getActivity } from '../controllers/activityController.js';
 import reportRoutes from './reports.js';
+import { exportCsv } from '../controllers/exportController.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -20,6 +21,7 @@ router.use('/:id/reports', requireMember, reportRoutes);
 router.get('/:id/activity', requireMember, getActivity);
 router.post('/', createGroup);
 router.get('/', myGroups);
+router.get('/:id/export', requireMember, exportCsv);
 router.get('/:id', requireMember, getGroup);
 router.post('/:id/members', requireMember, addMember);
 router.delete('/:id/members/:userId', requireMember, removeMember);
