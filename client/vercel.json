@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://splitease-api-eaas.onrender.com/:path*"
+      "destination": "https://splitease-ykgw.onrender.com/:path*"
     },
     {
       "source": "/(.*)",
