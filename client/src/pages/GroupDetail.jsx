@@ -1,8 +1,10 @@
+
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getToken } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useFetch } from '../useFetch.js';
+
 import GroupHeader from '../components/GroupHeader.jsx';
 import StatCards from '../components/StatCards.jsx';
 import Modal from '../components/Modal.jsx';
@@ -16,12 +18,15 @@ import InsightCards from '../components/InsightCards.jsx';
 import MembersPanel from '../components/MembersPanel.jsx';
 import ActivityFeed from '../components/ActivityFeed.jsx';
 import Reports from '../components/Reports.jsx';
+
 import styles from './GroupDetail.module.css';
 
 const PAGE = 8;
 
 function scrollToId(domId) {
-  document.getElementById(domId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document
+    .getElementById(domId)
+    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 export default function GroupDetail() {
@@ -35,7 +40,9 @@ export default function GroupDetail() {
   const [exportError, setExportError] = useState('');
 
   const queryString = new URLSearchParams({
-    ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '')),
+    ...Object.fromEntries(
+      Object.entries(filters).filter(([, v]) => v !== '')
+    ),
     limit: String(PAGE),
     offset: String(offset),
   }).toString();
@@ -49,6 +56,7 @@ export default function GroupDetail() {
   const report = useFetch(`/groups/${id}/reports/summary`);
 
   if (loading) return <p>Loading...</p>;
+
   if (error) {
     return (
       <>
@@ -62,7 +70,6 @@ export default function GroupDetail() {
   const me = members.find((m) => m.id === user.id);
   const isAdmin = me?.role === 'admin';
 
-  // Reload everything that depends on money.
   function reloadMoney() {
     expenses.reload();
     balances.reload();
@@ -85,17 +92,32 @@ export default function GroupDetail() {
   async function exportCsv() {
     setExporting(true);
     setExportError('');
+
     try {
-      const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '')).toString();
-      const res = await fetch(`/api/groups/${id}/export?${params}`, {
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
-      if (!res.ok) throw new Error('Export failed');
+      const params = new URLSearchParams(
+        Object.entries(filters).filter(([, v]) => v !== '')
+      ).toString();
+
+      const res = await fetch(
+        `/api/groups/${id}/export?${params}`,
+        {
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+        }
+      );
+
+      if (!res.ok) {
+        throw new Error('Export failed');
+      }
+
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
+
       a.href = url;
       a.download = `${group.name}-expenses.csv`;
       a.click();
+
       URL.revokeObjectURL(url);
     } catch (err) {
       setExportError(err.message);
@@ -106,7 +128,9 @@ export default function GroupDetail() {
 
   return (
     <>
-      <Link to="/" className="muted">&larr; All groups</Link>
+      <Link to="/" className="muted">
+        &larr; All groups
+      </Link>
 
       <GroupHeader
         group={group}
@@ -127,8 +151,13 @@ export default function GroupDetail() {
 
       <div className={styles.columns}>
         <div className={styles.left}>
-          <section id="ledger" className="panel" style={{ marginTop: 0, scrollMarginTop: 16 }}>
+          <section
+            id="ledger"
+            className="panel"
+            style={{ marginTop: 0, scrollMarginTop: 16 }}
+          >
             <h2>Activity &amp; Expenses Ledger</h2>
+
             <ExpenseFilters
               members={members}
               total={expenses.data?.total}
@@ -136,8 +165,13 @@ export default function GroupDetail() {
               onExport={exportCsv}
               exporting={exporting}
             />
+
             {expenses.loading && <p>Loading...</p>}
-            {expenses.error && <p className="error">{expenses.error}</p>}
+
+            {expenses.error && (
+              <p className="error">{expenses.error}</p>
+            )}
+
             {expenses.data && (
               <>
                 <ExpenseList
@@ -148,6 +182,7 @@ export default function GroupDetail() {
                   isAdmin={isAdmin}
                   onChanged={reloadMoney}
                 />
+
                 <Pagination
                   offset={offset}
                   pageSize={PAGE}
@@ -156,26 +191,42 @@ export default function GroupDetail() {
                 />
               </>
             )}
-            {exportError && <p className="error">{exportError}</p>}
+
+            {exportError && (
+              <p className="error">{exportError}</p>
+            )}
           </section>
         </div>
 
         <div className={styles.right}>
-          <div id="settle-up" style={{ scrollMarginTop: 16 }}>
-            {balances.data && debts.data && settlements.data && (
-              <BalanceSummary
-                groupId={id}
-                balances={balances.data.balances}
-                debts={debts.data.debts}
-                settlements={settlements.data.settlements}
-                currentUserId={user.id}
-                onChanged={reloadMoney}
-              />
-            )}
+          <div
+            id="settle-up"
+            style={{ scrollMarginTop: 16 }}
+          >
+            {balances.data &&
+              debts.data &&
+              settlements.data && (
+                <BalanceSummary
+                  groupId={id}
+                  balances={balances.data.balances}
+                  debts={debts.data.debts}
+                  settlements={settlements.data.settlements}
+                  currentUserId={user.id}
+                  onChanged={reloadMoney}
+                />
+              )}
           </div>
 
-          <div id="analytics" style={{ scrollMarginTop: 16 }}>
-            {report.data && <InsightCards report={report.data} currentUserId={user.id} />}
+          <div
+            id="analytics"
+            style={{ scrollMarginTop: 16 }}
+          >
+            {report.data && (
+              <InsightCards
+                report={report.data}
+                currentUserId={user.id}
+              />
+            )}
           </div>
 
           {settlements.data && (
@@ -190,33 +241,59 @@ export default function GroupDetail() {
       </div>
 
       <div className={styles.pair}>
-        <div id="members" style={{ scrollMarginTop: 16 }}>
+        <div
+          id="members"
+          style={{ scrollMarginTop: 16 }}
+        >
           <MembersPanel
             groupId={id}
             members={members}
             isAdmin={isAdmin}
             currentUserId={user.id}
-            onChanged={() => { reload(); activity.reload(); }}
+            onChanged={() => {
+              reload();
+              activity.reload();
+            }}
           />
         </div>
 
-        <section id="activity" className="panel" style={{ margin: 0, scrollMarginTop: 16 }}>
+        <section
+          id="activity"
+          className="panel"
+          style={{ margin: 0, scrollMarginTop: 16 }}
+        >
           <h2>Activity</h2>
-          {activity.error && <p className="error">{activity.error}</p>}
-          {activity.data && <ActivityFeed activity={activity.data.activity} />}
+
+          {activity.error && (
+            <p className="error">{activity.error}</p>
+          )}
+
+          {activity.data && (
+            <ActivityFeed
+              activity={activity.data.activity}
+            />
+          )}
         </section>
       </div>
 
-      {report.data && <Reports report={report.data} />}
+      {report.data && (
+        <Reports report={report.data} />
+      )}
 
       {addOpen && (
-        <Modal title={`💸 Add New Expense · ${group.name}`} onClose={() => setAddOpen(false)}>
+        <Modal
+          title={`💸 Add New Expense · ${group.name}`}
+          onClose={() => setAddOpen(false)}
+        >
           <ExpenseForm
             groupId={id}
             members={members}
             currentUserId={user.id}
             onCancel={() => setAddOpen(false)}
-            onCreated={() => { setAddOpen(false); reloadMoney(); }}
+            onCreated={() => {
+              setAddOpen(false);
+              reloadMoney();
+            }}
           />
         </Modal>
       )}
