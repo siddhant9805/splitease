@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
@@ -6,6 +5,12 @@ import { GROUP_TYPES, groupMeta } from '../groupTypes.js';
 import { useFetch } from '../useFetch.js';
 import Modal from '../components/Modal.jsx';
 import styles from './Dashboard.module.css';
+
+function compareByName(a, b) {
+  return String(a?.name ?? '').localeCompare(String(b?.name ?? ''), undefined, {
+    sensitivity: 'base',
+  });
+}
 
 export default function Dashboard() {
   const { data, error, loading, reload } = useFetch('/groups');
@@ -16,7 +21,10 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
 
-  const groups = Array.isArray(data?.groups) ? data.groups : [];
+  const groups = useMemo(() => {
+    const raw = Array.isArray(data?.groups) ? data.groups : [];
+    return [...raw].sort(compareByName);
+  }, [data]);
 
   const adminGroups = useMemo(
     () => groups.filter((group) => group.role === 'admin').length,
@@ -64,12 +72,14 @@ export default function Dashboard() {
     }
   }
 
+  const isFiltered = search.trim().length > 0;
+
   return (
-    <>
+    <div className={styles.page}>
       <section className={styles.hero}>
         <div className={styles.heroContent}>
           <span className={styles.eyebrow}>
-            <span className={styles.eyebrowDot} />
+            <span className={styles.eyebrowDot} aria-hidden="true" />
             YOUR EXPENSE SPACE
           </span>
 
@@ -85,6 +95,7 @@ export default function Dashboard() {
           </p>
 
           <button
+            type="button"
             className={styles.newBtn}
             onClick={() => setOpen(true)}
           >
@@ -105,8 +116,8 @@ export default function Dashboard() {
 
       <section className={styles.stats} aria-label="Group summary">
         <div className={styles.statCard}>
-          <div className={styles.statIcon}>👥</div>
-          <div>
+          <div className={styles.statIcon} aria-hidden="true">👥</div>
+          <div className={styles.statBody}>
             <span className={styles.statLabel}>Total groups</span>
             <strong className={styles.statValue}>
               {loading ? '—' : groups.length}
@@ -115,8 +126,8 @@ export default function Dashboard() {
         </div>
 
         <div className={styles.statCard}>
-          <div className={styles.statIcon}>⭐</div>
-          <div>
+          <div className={styles.statIcon} aria-hidden="true">⭐</div>
+          <div className={styles.statBody}>
             <span className={styles.statLabel}>Groups you manage</span>
             <strong className={styles.statValue}>
               {loading ? '—' : adminGroups}
@@ -125,8 +136,8 @@ export default function Dashboard() {
         </div>
 
         <div className={styles.statCard}>
-          <div className={styles.statIcon}>🔗</div>
-          <div>
+          <div className={styles.statIcon} aria-hidden="true">🔗</div>
+          <div className={styles.statBody}>
             <span className={styles.statLabel}>Your workspace</span>
             <strong className={styles.statText}>Connected</strong>
           </div>
@@ -135,7 +146,7 @@ export default function Dashboard() {
 
       <section className={styles.groupsSection}>
         <div className={styles.sectionHeader}>
-          <div>
+          <div className={styles.sectionHeading}>
             <span className={styles.sectionEyebrow}>YOUR WORKSPACE</span>
             <h2 className={styles.sectionTitle}>Your groups</h2>
             <p className={styles.sectionSub}>
@@ -145,7 +156,9 @@ export default function Dashboard() {
 
           {groups.length > 0 && (
             <div className={styles.groupCount}>
-              {groups.length} {groups.length === 1 ? 'group' : 'groups'}
+              {isFiltered
+                ? `${filteredGroups.length} of ${groups.length}`
+                : `${groups.length} ${groups.length === 1 ? 'group' : 'groups'}`}
             </div>
           )}
         </div>
@@ -153,9 +166,10 @@ export default function Dashboard() {
         {groups.length > 0 && (
           <div className={styles.toolbar}>
             <div className={styles.searchBox}>
-              <span aria-hidden="true">⌕</span>
+              <span className={styles.searchIcon} aria-hidden="true">⌕</span>
               <input
                 type="search"
+                className={styles.searchInput}
                 placeholder="Search your groups..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -177,14 +191,14 @@ export default function Dashboard() {
 
         {loading && (
           <div className={styles.loading}>
-            <span className={styles.spinner} />
+            <span className={styles.spinner} aria-hidden="true" />
             <p>Loading your groups...</p>
           </div>
         )}
 
         {error && (
           <div className={styles.errorBox}>
-            <span>⚠️</span>
+            <span className={styles.stateEmoji} aria-hidden="true">⚠️</span>
             <p>{error}</p>
             <button type="button" onClick={reload}>
               Try again
@@ -194,13 +208,14 @@ export default function Dashboard() {
 
         {!loading && !error && groups.length === 0 && (
           <div className={styles.empty}>
-            <div className={styles.emptyIllustration}>🌴</div>
+            <div className={styles.emptyIllustration} aria-hidden="true">🌴</div>
             <h3>Your journey starts here!</h3>
             <p>
               Create your first group for a trip, home, couple expenses
               or anything you share with others.
             </p>
             <button
+              type="button"
               className={styles.emptyBtn}
               onClick={() => setOpen(true)}
             >
@@ -211,7 +226,7 @@ export default function Dashboard() {
 
         {!loading && !error && groups.length > 0 && filteredGroups.length === 0 && (
           <div className={styles.noResults}>
-            <span>🔎</span>
+            <span className={styles.stateEmoji} aria-hidden="true">🔎</span>
             <h3>No groups found</h3>
             <p>Try searching with another group name or type.</p>
             <button type="button" onClick={() => setSearch('')}>
@@ -226,7 +241,7 @@ export default function Dashboard() {
               const meta = groupMeta(group.type);
 
               return (
-                <li key={group.id}>
+                <li key={group.id} className={styles.gridItem}>
                   <Link
                     to={`/groups/${group.id}`}
                     className={styles.card}
@@ -273,10 +288,11 @@ export default function Dashboard() {
       {open && (
         <Modal title="🌴 Create a New Group" onClose={closeModal}>
           <form className={styles.modalForm} onSubmit={createGroup}>
-            <label>
+            <label className={styles.modalField}>
               <span className={styles.modalLabel}>Group name</span>
               <input
-                style={{ width: '100%' }}
+                type="text"
+                className={styles.modalInput}
                 placeholder="e.g. Goa Trip 2026"
                 value={form.name}
                 onChange={(e) =>
@@ -315,7 +331,7 @@ export default function Dashboard() {
             </div>
 
             {formError && (
-              <p className="error">{formError}</p>
+              <p className="error" role="alert">{formError}</p>
             )}
 
             <div className={styles.modalFooter}>
@@ -329,6 +345,7 @@ export default function Dashboard() {
               </button>
 
               <button
+                type="submit"
                 className={styles.create}
                 disabled={busy}
               >
@@ -338,6 +355,6 @@ export default function Dashboard() {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
 import { groupMeta } from './groupTypes.js';
@@ -53,7 +53,14 @@ export default function Layout() {
     groups.reload();
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const list = groups.data?.groups ?? [];
+  const list = useMemo(() => {
+    const raw = groups.data?.groups ?? [];
+    return [...raw].sort((a, b) =>
+      String(a?.name ?? '').localeCompare(String(b?.name ?? ''), undefined, {
+        sensitivity: 'base',
+      })
+    );
+  }, [groups.data?.groups]);
 
   return (
     <div className={styles.shell}>
@@ -82,7 +89,7 @@ export default function Layout() {
             </NavLink>
           </nav>
 
-          {list.length > 0 && (
+          {!inGroup && list.length > 0 && (
             <nav className={styles.group} aria-label="Your groups">
               <span className={styles.heading}>Your Groups</span>
               {list.map((g) => (
