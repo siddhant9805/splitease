@@ -23,6 +23,14 @@ import styles from './GroupDetail.module.css';
 
 const PAGE = 8;
 
+const TABS = [
+  { id: 'members', label: '👥 Members' },
+  { id: 'overview', label: '⚡ Ledger & Debts' },
+  { id: 'activity', label: '🕒 Activity' },
+  { id: 'recurring', label: '🔁 Recurring' },
+  { id: 'insights', label: '📊 Insights & Reports' },
+];
+
 function scrollToId(domId) {
   document
     .getElementById(domId)
@@ -33,6 +41,7 @@ export default function GroupDetail() {
   const { id } = useParams();
   const { user } = useAuth();
 
+  const [activeTab, setActiveTab] = useState('members');
   const [filters, setFilters] = useState({});
   const [offset, setOffset] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -55,19 +64,23 @@ export default function GroupDetail() {
   const settlements = useFetch(`/groups/${id}/settlements`);
   const report = useFetch(`/groups/${id}/reports/summary`);
 
-  if (loading) return <p>Loading...</p>;
+  if (loading) return <p className={styles.statusMsg}>Loading group...</p>;
 
   if (error) {
     return (
-      <>
-        <p className="error">{error}</p>
-        <Link to="/">Back to groups</Link>
-      </>
+      <div className={styles.errorState}>
+        <p className="error" role="alert">
+          {error}
+        </p>
+        <Link to="/" className={styles.backLink}>
+          &larr; Back to groups
+        </Link>
+      </div>
     );
   }
 
   const { group, members } = data;
-  const me = members.find((m) => m.id === user.id);
+  const me = members.find((m) => Number(m.id) === Number(user.id));
   const isAdmin = me?.role === 'admin';
 
   function reloadMoney() {
@@ -89,6 +102,11 @@ export default function GroupDetail() {
     scrollToId('ledger');
   }
 
+  function jumpToSettleUp() {
+    setActiveTab('overview');
+    setTimeout(() => scrollToId('settle-up'), 40);
+  }
+
   async function exportCsv() {
     setExporting(true);
     setExportError('');
@@ -98,14 +116,11 @@ export default function GroupDetail() {
         Object.entries(filters).filter(([, v]) => v !== '')
       ).toString();
 
-      const res = await fetch(
-        `/api/groups/${id}/export?${params}`,
-        {
-          headers: {
-            Authorization: `Bearer ${getToken()}`,
-          },
-        }
-      );
+      const res = await fetch(`/api/groups/${id}/export?${params}`, {
+        headers: {
+          Authorization: `Bearer ${getToken()}`,
+        },
+      });
 
       if (!res.ok) {
         throw new Error('Export failed');
@@ -126,17 +141,27 @@ export default function GroupDetail() {
     }
   }
 
+  const pendingSettlementsCount = Array.isArray(settlements.data?.settlements)
+    ? settlements.data.settlements.filter((s) => s.status === 'pending').length
+    : 0;
+
   return (
-    <>
-      <Link to="/" className="muted">
-        &larr; All groups
-      </Link>
+    <div className={styles.page}>
+      <div className={styles.topNav}>
+        <Link to="/" className={styles.backLink}>
+          &larr; All groups
+        </Link>
+        <span className={styles.groupBadge}>
+          {members.length} {members.length === 1 ? 'member' : 'members'}
+          {pendingSettlementsCount > 0 ? ` · ${pendingSettlementsCount} pending` : ''}
+        </span>
+      </div>
 
       <GroupHeader
         group={group}
         members={members}
         onAddExpense={() => setAddOpen(true)}
-        onSettleUp={() => scrollToId('settle-up')}
+        onSettleUp={jumpToSettleUp}
       />
 
       {report.data && balances.data && debts.data && (
@@ -149,14 +174,53 @@ export default function GroupDetail() {
         />
       )}
 
-      <div className={styles.columns}>
-        <div className={styles.left}>
-          <section
-            id="ledger"
-            className="panel"
-            style={{ marginTop: 0, scrollMarginTop: 16 }}
-          >
-            <h2>Activity &amp; Expenses Ledger</h2>
+      <nav className={styles.tabBar} aria-label="Group sections">
+        {TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`${styles.tabBtn} ${isActive ? styles.tabActive : ''}`}
+              aria-pressed={isActive}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+              {tab.id === 'members' && members.length > 0 && (
+                <span className={styles.tabCount}>{members.length}</span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {activeTab === 'members' && (
+        <div id="members" className={styles.tabSectionStack}>
+          <MembersPanel
+            groupId={id}
+            members={members}
+            isAdmin={isAdmin}
+            currentUserId={user.id}
+            onChanged={() => {
+              reload();
+              activity.reload();
+            }}
+          />
+        </div>
+      )}
+
+      {activeTab === 'overview' && (
+        <div className={styles.workspaceGrid}>
+          <section id="ledger" className={`panel ${styles.ledgerPanel}`}>
+            <div className={styles.panelTop}>
+              <h2 className={styles.panelTitle}>Activity &amp; Expenses Ledger</h2>
+              {expenses.data?.total != null && (
+                <span className={styles.countPill}>
+                  {expenses.data.total}{' '}
+                  {expenses.data.total === 1 ? 'expense' : 'expenses'}
+                </span>
+              )}
+            </div>
 
             <ExpenseFilters
               members={members}
@@ -166,10 +230,14 @@ export default function GroupDetail() {
               exporting={exporting}
             />
 
-            {expenses.loading && <p>Loading...</p>}
+            {expenses.loading && (
+              <p className={styles.statusMsg}>Loading expenses...</p>
+            )}
 
             {expenses.error && (
-              <p className="error">{expenses.error}</p>
+              <p className="error" role="alert">
+                {expenses.error}
+              </p>
             )}
 
             {expenses.data && (
@@ -193,104 +261,69 @@ export default function GroupDetail() {
             )}
 
             {exportError && (
-              <p className="error">{exportError}</p>
+              <p className="error" role="alert">
+                {exportError}
+              </p>
             )}
           </section>
-        </div>
 
-        <div className={styles.right}>
-          <div
-            id="settle-up"
-            style={{ scrollMarginTop: 16 }}
-          >
-            {balances.data &&
-              debts.data &&
-              settlements.data && (
-                <BalanceSummary
-                  groupId={id}
-                  balances={balances.data.balances}
-                  debts={debts.data.debts}
-                  settlements={settlements.data.settlements}
-                  currentUserId={user.id}
-                  onChanged={reloadMoney}
-                />
-              )}
-          </div>
-
-          <div
-            id="analytics"
-            style={{ scrollMarginTop: 16 }}
-          >
-            {report.data && (
-              <InsightCards
-                report={report.data}
+          <aside id="settle-up" className={styles.sideRail}>
+            {balances.data && debts.data && settlements.data && (
+              <BalanceSummary
+                groupId={id}
+                balances={balances.data.balances}
+                debts={debts.data.debts}
+                settlements={settlements.data.settlements}
                 currentUserId={user.id}
+                onChanged={reloadMoney}
               />
             )}
-          </div>
 
-          {settlements.data && (
-            <SettlementList
-              groupId={id}
-              settlements={settlements.data.settlements}
-              currentUserId={user.id}
-              onChanged={reloadMoney}
-            />
-          )}
+            {settlements.data && (
+              <SettlementList
+                groupId={id}
+                settlements={settlements.data.settlements}
+                currentUserId={user.id}
+                onChanged={reloadMoney}
+              />
+            )}
+          </aside>
         </div>
-      </div>
+      )}
 
-      <div className={styles.pair}>
-        <div
-          id="members"
-          style={{ scrollMarginTop: 16 }}
-        >
-          <MembersPanel
-            groupId={id}
-            members={members}
-            isAdmin={isAdmin}
-            currentUserId={user.id}
-            onChanged={() => {
-              reload();
-              activity.reload();
-            }}
-          />
-        </div>
-
-        <section
-          id="activity"
-          className="panel"
-          style={{ margin: 0, scrollMarginTop: 16 }}
-        >
-          <h2>Activity</h2>
+      {activeTab === 'activity' && (
+        <section id="activity" className={`panel ${styles.activityPanel}`}>
+          <h2 className={styles.panelTitle}>Group Activity</h2>
 
           {activity.error && (
-            <p className="error">{activity.error}</p>
+            <p className="error" role="alert">
+              {activity.error}
+            </p>
           )}
 
-          {activity.data && (
-            <ActivityFeed
-              activity={activity.data.activity}
-            />
-          )}
+          {activity.data && <ActivityFeed activity={activity.data.activity} />}
         </section>
-      </div>
+      )}
 
-      <div
-        id="recurring"
-        style={{ marginTop: 16, scrollMarginTop: 16 }}
-      >
-        <RecurringPanel
-          groupId={id}
-          members={members}
-          currentUserId={user.id}
-          isAdmin={isAdmin}
-          onChanged={activity.reload}
-        />
-      </div>
+      {activeTab === 'recurring' && (
+        <div id="recurring" className={styles.tabSectionStack}>
+          <RecurringPanel
+            groupId={id}
+            members={members}
+            currentUserId={user.id}
+            isAdmin={isAdmin}
+            onChanged={activity.reload}
+          />
+        </div>
+      )}
 
-      {report.data && (
-        <Reports report={report.data} />
+      {activeTab === 'insights' && (
+        <div id="analytics" className={styles.tabSectionStack}>
+          {report.data && (
+            <InsightCards report={report.data} currentUserId={user.id} />
+          )}
+          {report.data && <Reports report={report.data} />}
+        </div>
       )}
 
       {addOpen && (
@@ -310,6 +343,6 @@ export default function GroupDetail() {
           />
         </Modal>
       )}
-    </>
+    </div>
   );
 }
