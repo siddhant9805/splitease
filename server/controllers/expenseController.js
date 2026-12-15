@@ -149,6 +149,8 @@ async function fetchExpenses(groupId, { expenseId = null, query = {}, limit = nu
             e.category, e.notes, e.expense_date::text AS "expenseDate", e.version,
             e.extra_paise AS "extraPaise",
             e.created_by AS "createdBy", e.created_at AS "createdAt",
+            e.disputed_by AS "disputedBy", e.disputed_reason AS "disputedReason",
+            e.disputed_at AS "disputedAt",
        COALESCE((SELECT json_agg(json_build_object('userId', p.user_id, 'paidPaise', p.paid_amount_paise))
                  FROM expense_payers p WHERE p.expense_id = e.id), '[]') AS payers,
        COALESCE((SELECT json_agg(json_build_object('userId', s.user_id, 'owedPaise', s.owed_amount_paise,
@@ -201,7 +203,7 @@ export async function addExpense(req, res) {
        VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, $9)
        RETURNING id`,
       [req.groupId, d.title, d.amountPaise, d.category ?? null, d.expenseDate ?? null,
-       d.notes ?? null, d.splitType, d.splitType === 'items' ? (d.extraPaise ?? 0) : 0, req.userId]
+      d.notes ?? null, d.splitType, d.splitType === 'items' ? (d.extraPaise ?? 0) : 0, req.userId]
     );
     await insertChildren(client, rows[0].id, d, built.splits);
     await logActivity(client, { groupId: req.groupId, actorId: req.userId, action: 'expense_added', details: { expenseId: rows[0].id, title: d.title, amountPaise: d.amountPaise } });
@@ -261,7 +263,7 @@ export async function updateExpense(req, res) {
          extra_paise = $7, version = version + 1, updated_at = now()
        WHERE id = $8`,
       [d.title, d.amountPaise, d.category ?? null, d.expenseDate ?? null,
-       d.notes ?? null, d.splitType, d.splitType === 'items' ? (d.extraPaise ?? 0) : 0, expenseId]
+      d.notes ?? null, d.splitType, d.splitType === 'items' ? (d.extraPaise ?? 0) : 0, expenseId]
     );
     await client.query('DELETE FROM expense_payers WHERE expense_id = $1', [expenseId]);
     await client.query('DELETE FROM expense_splits WHERE expense_id = $1', [expenseId]);
