@@ -6,6 +6,7 @@ const ICONS = {
   member_added: '➕',
   member_left: '👋',
   member_removed: '🚪',
+  role_changed: '🛡️',
   expense_added: '🧾',
   expense_updated: '✏️',
   expense_deleted: '🗑️',
@@ -22,7 +23,9 @@ function describe(a) {
     case 'group_created': return `created the group "${d.name}"`;
     case 'member_added': return `added ${d.name} to the group`;
     case 'member_left': return 'left the group';
-    case 'member_removed': return `removed a member (user ${d.userId})`;
+    case 'member_removed': return `removed ${d.name ?? `user ${d.userId}`} from the group`;
+    case 'role_changed':
+      return d.role === 'admin' ? `made ${d.name} an admin` : `changed ${d.name} to a regular member`;
     case 'expense_added': return `added expense "${d.title}"${amount}`;
     case 'expense_updated': return `edited expense "${d.title}"${amount}`;
     case 'expense_deleted': return `deleted expense "${d.title}"`;

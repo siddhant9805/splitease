@@ -9,6 +9,7 @@ export default function MembersPanel({ groupId, members, isAdmin, currentUserId,
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState(null);
 
   async function addMember(e) {
     e.preventDefault();
@@ -22,6 +23,33 @@ export default function MembersPanel({ groupId, members, isAdmin, currentUserId,
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function setRole(member, role) {
+    setError('');
+    setBusyId(member.id);
+    try {
+      await api(`/groups/${groupId}/members/${member.id}`, { method: 'PATCH', body: { role } });
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeMember(member) {
+    if (!window.confirm(`Remove ${member.name} from this group?`)) return;
+    setError('');
+    setBusyId(member.id);
+    try {
+      await api(`/groups/${groupId}/members/${member.id}`, { method: 'DELETE' });
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -40,16 +68,38 @@ export default function MembersPanel({ groupId, members, isAdmin, currentUserId,
     <section className={styles.card}>
       <h2 className={styles.heading}>Members ({members.length})</h2>
       <ul className={styles.list}>
-        {members.map((m) => (
-          <li key={m.id} className={styles.row}>
-            <Avatar id={m.id} name={m.name} size={38} />
-            <div className={styles.info}>
-              <span className={styles.name}>{m.name}{m.id === currentUserId ? ' (you)' : ''}</span>
-              <span className={styles.email}>{m.email}</span>
-            </div>
-            {m.role === 'admin' && <span className="tag admin">admin</span>}
-          </li>
-        ))}
+        {members.map((m) => {
+          const isSelf = m.id === currentUserId;
+          return (
+            <li key={m.id} className={styles.row}>
+              <Avatar id={m.id} name={m.name} size={38} />
+              <div className={styles.info}>
+                <span className={styles.name}>{m.name}{isSelf ? ' (you)' : ''}</span>
+                <span className={styles.email}>{m.email}</span>
+              </div>
+              {m.role === 'admin' && <span className="tag admin">admin</span>}
+
+              {isAdmin && !isSelf && (
+                <span className={styles.actions}>
+                  <button
+                    className={styles.linkBtn}
+                    disabled={busyId === m.id}
+                    onClick={() => setRole(m, m.role === 'admin' ? 'member' : 'admin')}
+                  >
+                    {m.role === 'admin' ? 'Remove admin' : 'Make admin'}
+                  </button>
+                  <button
+                    className={`${styles.linkBtn} ${styles.danger}`}
+                    disabled={busyId === m.id}
+                    onClick={() => removeMember(m)}
+                  >
+                    Remove
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
 
       {isAdmin && (
