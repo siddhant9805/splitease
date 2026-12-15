@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth.js';
 import groupRoutes from './routes/groups.js';
+import internalRoutes from './routes/internal.js';
 
 // In production the server must never run with a missing secret.
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
@@ -31,5 +32,6 @@ app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 app.use('/auth', authRoutes);
 app.use('/groups', groupRoutes);
+app.use('/internal', internalRoutes);
 
 export default app;

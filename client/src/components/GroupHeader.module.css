@@ -1,40 +1,140 @@
+
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  min-width: 0;
   padding-bottom: 20px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--border);
 }
-.title { font-size: 32px; font-weight: 700; letter-spacing: -0.6px; margin: 0 0 6px; }
-.meta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
-.active { color: #0f9d6b; font-weight: 600; }
-.dot { opacity: 0.6; }
-.stack { display: inline-flex; margin-left: 6px; }
-.stack > span + span { margin-left: -8px; }
 
-.actions { display: flex; gap: 12px; flex-wrap: wrap; }
-.add {
-  height: 46px;
-  padding: 0 22px;
-  border-radius: 12px;
-  background: var(--grad-primary);
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+.header > div:first-child {
+  min-width: 0;
+  flex: 1;
 }
+
+.title {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  margin: 0 0 8px;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.active {
+  color: #0f9d6b;
+  font-weight: 600;
+}
+
+.dot {
+  opacity: 0.6;
+}
+
+.stack {
+  display: inline-flex;
+  margin-left: 6px;
+}
+
+.stack > span + span {
+  margin-left: -8px;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.add,
 .settle {
-  height: 46px;
+  min-height: 46px;
   padding: 0 22px;
   border-radius: 12px;
+  white-space: nowrap;
+}
+
+.add {
+  background: var(--grad-primary);
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.25);
+}
+
+.settle {
   background: #fff;
   color: #0f7a55;
   border: 2px solid #34d399;
   box-shadow: none;
 }
 
+@media (max-width: 800px) {
+  .header {
+    align-items: flex-start;
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .actions button {
+    flex: 1;
+  }
+}
+
 @media (max-width: 600px) {
-  .title { font-size: 24px; }
-  .actions { width: 100%; }
-  .actions button { flex: 1; }
+  .header {
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 18px;
+    margin-bottom: 18px;
+  }
+
+  .title {
+    font-size: 25px;
+    letter-spacing: -0.4px;
+  }
+
+  .meta {
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .actions button {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 360px) {
+  .title {
+    font-size: 22px;
+  }
+
+  .actions {
+    grid-template-columns: 1fr;
+  }
 }
