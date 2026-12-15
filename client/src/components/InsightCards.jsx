@@ -4,10 +4,17 @@ import { formatMoney } from '../money.js';
 import Avatar from './Avatar.jsx';
 import styles from './InsightCards.module.css';
 
-const COLORS = ['#7c5cff', '#22b8e0', '#fb923c', '#34d399', '#f472b6', '#facc15', '#9ca3af'];
+const COLORS = [
+  '#7c5cff',
+  '#22b8e0',
+  '#fb923c',
+  '#34d399',
+  '#f472b6',
+  '#facc15',
+  '#9ca3af',
+];
 const RANK_LABELS = ['Top Spender', 'Payer #2', 'Payer #3'];
 
-// Short money text for the donut centre: 1.2 L, 3.4 Cr, 48.3k.
 function compact(paise) {
   const r = paise / 100;
   if (r >= 1e7) return `₹${(r / 1e7).toFixed(2)} Cr`;
@@ -17,9 +24,8 @@ function compact(paise) {
 }
 
 export default function InsightCards({ report, currentUserId }) {
-  if (report.totalPaise === 0) return null;
+  if (!report || report.totalPaise === 0) return null;
 
-  // Categories under 1% are noise, so they are left out of the legend.
   const cats = report.byCategory
     .map((c) => ({
       name: c.category || 'Uncategorized',
@@ -28,7 +34,10 @@ export default function InsightCards({ report, currentUserId }) {
       pct: Math.round((c.totalPaise / report.totalPaise) * 100),
     }))
     .filter((c) => c.pct >= 1);
-  const ranked = [...report.byMember].sort((a, b) => b.paidPaise - a.paidPaise).slice(0, 3);
+
+  const ranked = [...report.byMember]
+    .sort((a, b) => b.paidPaise - a.paidPaise)
+    .slice(0, 3);
 
   return (
     <div className={styles.grid}>
@@ -37,22 +46,41 @@ export default function InsightCards({ report, currentUserId }) {
         <div className={styles.donut}>
           <ResponsiveContainer width="100%" height={170}>
             <PieChart>
-              <Pie data={cats} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={3} stroke="none">
-                {cats.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+              <Pie
+                data={cats}
+                dataKey="value"
+                nameKey="name"
+                innerRadius={52}
+                outerRadius={78}
+                paddingAngle={3}
+                stroke="none"
+              >
+                {cats.map((_, i) => (
+                  <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                ))}
               </Pie>
               <Tooltip formatter={(v) => formatMoney(v)} />
             </PieChart>
           </ResponsiveContainer>
           <div className={styles.center}>
             <span className={styles.centerLabel}>Total</span>
-            <span className={styles.centerValue}>{compact(report.totalPaise)}</span>
+            <span className={styles.centerValue}>
+              {compact(report.totalPaise)}
+            </span>
           </div>
         </div>
         <ul className={styles.legend}>
           {cats.map((c, i) => (
             <li key={c.name}>
-              <span className={styles.dot} style={{ background: COLORS[i % COLORS.length] }} />
-              <span className={styles.legendName}>{c.known ? `${categoryMeta(c.name).emoji} ${c.name}` : '🧾 Uncategorized'}</span>
+              <span
+                className={styles.dot}
+                style={{ background: COLORS[i % COLORS.length] }}
+              />
+              <span className={styles.legendName}>
+                {c.known
+                  ? `${categoryMeta(c.name).emoji} ${c.name}`
+                  : '🧾 Uncategorized'}
+              </span>
               <strong>{c.pct}%</strong>
             </li>
           ))}
@@ -67,10 +95,18 @@ export default function InsightCards({ report, currentUserId }) {
               <Avatar id={m.userId} name={m.name} size={42} />
               <div className={styles.rankText}>
                 <span className={styles.rankLabel}>{RANK_LABELS[i]}</span>
-                <strong className={styles.rankName}>{m.userId === currentUserId ? 'You' : m.name}</strong>
-                <span className={styles.rankAmount}>{formatMoney(m.paidPaise)}</span>
+                <strong className={styles.rankName}>
+                  {m.userId === currentUserId ? 'You' : m.name}
+                </strong>
+                <span className={styles.rankAmount}>
+                  {formatMoney(m.paidPaise)}
+                </span>
               </div>
-              {i === 0 && <span className={styles.crown} aria-label="Top spender">👑</span>}
+              {i === 0 && (
+                <span className={styles.crown} aria-label="Top spender">
+                  👑
+                </span>
+              )}
             </li>
           ))}
         </ul>

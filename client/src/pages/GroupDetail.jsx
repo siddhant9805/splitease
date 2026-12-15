@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getToken } from '../api.js';
@@ -17,6 +16,7 @@ import SettlementList from '../components/SettlementList.jsx';
 import InsightCards from '../components/InsightCards.jsx';
 import MembersPanel from '../components/MembersPanel.jsx';
 import ActivityFeed from '../components/ActivityFeed.jsx';
+import RecurringPanel from '../components/RecurringPanel.jsx';
 import Reports from '../components/Reports.jsx';
 
 import styles from './GroupDetail.module.css';
@@ -274,6 +274,19 @@ export default function GroupDetail() {
             />
           )}
         </section>
+      </div>
+
+      <div
+        id="recurring"
+        style={{ marginTop: 16, scrollMarginTop: 16 }}
+      >
+        <RecurringPanel
+          groupId={id}
+          members={members}
+          currentUserId={user.id}
+          isAdmin={isAdmin}
+          onChanged={activity.reload}
+        />
       </div>
 
       {report.data && (

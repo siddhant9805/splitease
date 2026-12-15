@@ -1,4 +1,3 @@
-
 import { formatMoney } from '../money.js';
 import styles from './ActivityFeed.module.css';
 
@@ -18,6 +17,10 @@ const ICONS = {
   comment_deleted: '🗑️',
   expense_disputed: '⚠️',
   dispute_resolved: '✅',
+  recurring_created: '🔁',
+  recurring_paused: '⏸️',
+  recurring_resumed: '▶️',
+  recurring_deleted: '🗑️',
 };
 
 function describe(a) {
@@ -44,7 +47,9 @@ function describe(a) {
         : `changed ${d.name} to a regular member`;
 
     case 'expense_added':
-      return `added expense "${d.title}"${amount}`;
+      return `added expense "${d.title}"${amount}${
+        d.recurring ? ' (recurring)' : ''
+      }`;
 
     case 'expense_updated':
       return `edited expense "${d.title}"${amount}`;
@@ -74,6 +79,20 @@ function describe(a) {
 
     case 'dispute_resolved':
       return `resolved the dispute on expense "${d.title ?? 'an expense'}"`;
+
+    case 'recurring_created':
+      return `created recurring expense "${d.title}"${amount}`;
+
+    case 'recurring_paused':
+      return `paused recurring expense "${d.title}"${
+        d.reason === 'member_left' ? ' (member left)' : ''
+      }`;
+
+    case 'recurring_resumed':
+      return `resumed recurring expense "${d.title}"`;
+
+    case 'recurring_deleted':
+      return `deleted recurring expense "${d.title}"`;
 
     default:
       return a.action;

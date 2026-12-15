@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { api } from '../api.js';
 import { categoryMeta } from '../categories.js';
@@ -140,6 +139,7 @@ export default function ExpenseList({
             Number(e.createdBy) === Number(currentUserId) || isAdmin;
 
           const isDisputed = e.disputedBy != null;
+          const isRecurring = Boolean(e.recurringId || e.isRecurring);
 
           const canResolve =
             isDisputed &&
@@ -167,6 +167,8 @@ export default function ExpenseList({
               ? nameOf(e.payers[0].userId)
               : `${nameOf(e.payers[0].userId)} +${e.payers.length - 1}`;
 
+          const splitCount = Array.isArray(e.splits) ? e.splits.length : 0;
+
           let badge = {
             text: 'Not involved',
             cls: styles.neutral,
@@ -189,7 +191,9 @@ export default function ExpenseList({
             };
           }
 
-          const splitLabel = SPLIT_LABELS[e.splitType];
+          const splitLabel =
+            SPLIT_LABELS[e.splitType] ||
+            (splitCount > 0 ? `Split ${splitCount} ways` : null);
 
           return (
             <li
@@ -207,12 +211,11 @@ export default function ExpenseList({
               </div>
 
               <div className={styles.main}>
-                <span className={styles.title}>
-                  {e.title}
-                </span>
+                <span className={styles.title}>{e.title}</span>
 
                 <span className={styles.meta}>
                   {shortDate(e.expenseDate)} · Paid by {payerText}
+                  {splitCount > 0 ? ` · ${splitCount} members` : ''}
                 </span>
 
                 {isDisputed && (
@@ -233,7 +236,7 @@ export default function ExpenseList({
                     className={styles.textBtn}
                     onClick={() => setCommentsExpense(e)}
                   >
-                    Comments
+                    💬 Comments
                   </button>
 
                   {!isDisputed && (
@@ -293,6 +296,12 @@ export default function ExpenseList({
                 </span>
 
                 <span className={styles.badges}>
+                  {isRecurring && (
+                    <span className={`${styles.pill} ${styles.recurring}`}>
+                      🔁 Recurring
+                    </span>
+                  )}
+
                   {isDisputed && (
                     <span className={`${styles.pill} ${styles.disputed}`}>
                       Disputed
