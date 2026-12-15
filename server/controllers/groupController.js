@@ -8,6 +8,7 @@ const createSchema = z.object({
   type: z.enum(['trip', 'home', 'couple', 'other']).default('other'),
 });
 const addMemberSchema = z.object({ email: z.string().email() });
+const roleSchema = z.object({ role: z.enum(['admin', 'member']) });
 
 export async function createGroup(req, res) {
   const parsed = createSchema.safeParse(req.body);
@@ -96,10 +97,69 @@ export async function addMember(req, res) {
   }
 }
 
+// Admin promotes a member to admin, or demotes an admin to member.
+// A group must always keep at least one admin. The check runs inside a transaction with the
+// member rows locked, so two admins demoting each other at the same time cannot leave the group admin-less.
+export async function changeRole(req, res) {
+  if (req.role !== 'admin') return res.status(403).json({ error: 'Only admin can change roles' });
+  const targetId = Number(req.params.userId);
+  if (!Number.isInteger(targetId)) return res.status(400).json({ error: 'Invalid user id' });
+  const parsed = roleSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Role must be "admin" or "member"' });
+  const { role } = parsed.data;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT gm.user_id, gm.role, u.name
+       FROM group_members gm
+       JOIN users u ON u.id = gm.user_id
+       WHERE gm.group_id = $1 AND gm.status = 'active'
+       FOR UPDATE OF gm`,
+      [req.groupId]
+    );
+    const target = rows.find((m) => m.user_id === targetId);
+    if (!target) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Member not found' });
+    }
+    if (target.role === role) {
+      await client.query('ROLLBACK');
+      return res.json({ ok: true, role });
+    }
+    if (role === 'member' && rows.filter((m) => m.role === 'admin').length <= 1) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'A group needs at least one admin. Make someone else admin first.' });
+    }
+
+    await client.query(
+      `UPDATE group_members SET role = $3
+       WHERE group_id = $1 AND user_id = $2 AND status = 'active'`,
+      [req.groupId, targetId, role]
+    );
+    await logActivity(client, {
+      groupId: req.groupId,
+      actorId: req.userId,
+      action: 'role_changed',
+      details: { userId: targetId, name: target.name, role },
+    });
+    await client.query('COMMIT');
+    res.json({ ok: true, role });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  } finally {
+    client.release();
+  }
+}
+
 export async function removeMember(req, res) {
   const targetId = Number(req.params.userId);
   if (!Number.isInteger(targetId)) return res.status(400).json({ error: 'Invalid user id' });
-  if (targetId !== req.userId && req.role !== 'admin') {
+  const isSelf = targetId === req.userId;
+  if (!isSelf && req.role !== 'admin') {
     return res.status(403).json({ error: 'Only admin can remove others' });
   }
   try {
@@ -107,7 +167,11 @@ export async function removeMember(req, res) {
     const nets = await computeNets(req.groupId);
     const target = nets.find((n) => n.userId === targetId);
     if (target && target.net !== 0) {
-      return res.status(409).json({ error: 'Settle up before leaving: this member still has a balance in the group.' });
+      return res.status(409).json({
+        error: isSelf
+          ? 'Settle up before leaving: you still have a balance in the group.'
+          : 'Settle up first: this member still has a balance in the group.',
+      });
     }
 
     // 2. No pending settlements involving this member.
@@ -128,8 +192,10 @@ export async function removeMember(req, res) {
     const targetRow = members.rows.find((m) => m.user_id === targetId);
     const otherAdmins = members.rows.filter((m) => m.role === 'admin' && m.user_id !== targetId);
     if (targetRow?.role === 'admin' && otherAdmins.length === 0 && members.rows.length > 1) {
-      return res.status(409).json({ error: 'You are the only admin. Remove the other members first or make someone else admin.' });
+      return res.status(409).json({ error: 'You are the only admin. Make someone else admin first, or remove the other members.' });
     }
+
+    const nameRow = await pool.query('SELECT name FROM users WHERE id = $1', [targetId]);
 
     const { rowCount } = await pool.query(
       `UPDATE group_members SET status = 'left'
@@ -137,7 +203,12 @@ export async function removeMember(req, res) {
       [req.groupId, targetId]
     );
     if (!rowCount) return res.status(404).json({ error: 'Member not found' });
-    await logActivity(pool, { groupId: req.groupId, actorId: req.userId, action: targetId === req.userId ? 'member_left' : 'member_removed', details: { userId: targetId } });
+    await logActivity(pool, {
+      groupId: req.groupId,
+      actorId: req.userId,
+      action: isSelf ? 'member_left' : 'member_removed',
+      details: { userId: targetId, name: nameRow.rows[0]?.name },
+    });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

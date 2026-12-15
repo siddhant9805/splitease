@@ -2,7 +2,7 @@ import { Router } from 'express';
 import requireAuth from '../middleware/auth.js';
 import requireMember from '../middleware/groupMember.js';
 import {
-  createGroup, myGroups, getGroup, addMember, removeMember,
+  createGroup, myGroups, getGroup, addMember, removeMember, changeRole,
 } from '../controllers/groupController.js';
 import expenseRoutes from './expenses.js';
 import balanceRoutes from './balances.js';
@@ -24,6 +24,7 @@ router.get('/', myGroups);
 router.get('/:id/export', requireMember, exportCsv);
 router.get('/:id', requireMember, getGroup);
 router.post('/:id/members', requireMember, addMember);
+router.patch('/:id/members/:userId', requireMember, changeRole);
 router.delete('/:id/members/:userId', requireMember, removeMember);
 
 export default router;
