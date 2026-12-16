@@ -1,12 +1,11 @@
 import { useEffect, useMemo } from 'react';
-import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useMatch, useSearchParams } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
 import { groupMeta } from './groupTypes.js';
 import { useFetch } from './useFetch.js';
 import Avatar from './components/Avatar.jsx';
 import styles from './Layout.module.css';
 
-// Small inline icons (stroke paths). No icon library needed.
 const ICONS = {
   home: ['M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
   receipt: ['M6 2h12v20l-3-2-3 2-3-2-3 2z', 'M9 7h6M9 11h6'],
@@ -28,27 +27,22 @@ function Icon({ name }) {
   );
 }
 
-// Section links shown while a group page is open. Each id exists on the group page.
+// Members sabse upar, baaki same order
 const SECTIONS = [
-  { id: 'ledger', label: 'Expenses', icon: 'receipt' },
-  { id: 'settle-up', label: 'Settle Debts', icon: 'swap' },
-  { id: 'analytics', label: 'Analytics', icon: 'chart' },
-  { id: 'members', label: 'Members', icon: 'users' },
-  { id: 'activity', label: 'Activity', icon: 'clock' },
+  { key: 'members', tab: 'members', scrollTo: 'members', label: 'Members', icon: 'users' },
+  { key: 'expenses', tab: 'overview', scrollTo: 'ledger', label: 'Expenses', icon: 'receipt' },
+  { key: 'settle', tab: 'overview', scrollTo: 'settle-up', label: 'Settle Debts', icon: 'swap' },
+  { key: 'analytics', tab: 'insights', scrollTo: 'analytics', label: 'Analytics', icon: 'chart' },
+  { key: 'activity', tab: 'activity', scrollTo: 'activity', label: 'Activity', icon: 'clock' },
 ];
-
-function scrollToId(domId) {
-  document.getElementById(domId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
+  const [searchParams] = useSearchParams();
   const inGroup = useMatch('/groups/:id');
   const groups = useFetch('/groups');
 
-  // Refresh the sidebar group list whenever the user moves between pages
-  // (so a newly created group shows up right away).
   useEffect(() => {
     groups.reload();
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,10 +56,12 @@ export default function Layout() {
     );
   }, [groups.data?.groups]);
 
+  const currentSection = searchParams.get('section') || searchParams.get('tab') || 'members';
+
   return (
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
-        <Link to="/" className={styles.brandWrap}>
+        <Link to="/" className={styles.brandWrap} style={{ textDecoration: 'none' }}>
           <span className={styles.logo} aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 7h11l-3-3M20 17H9l3 3" />
@@ -82,6 +78,7 @@ export default function Layout() {
             <NavLink
               to="/"
               end
+              style={{ textDecoration: 'none' }}
               className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}
             >
               <Icon name="home" />
@@ -96,6 +93,7 @@ export default function Layout() {
                 <NavLink
                   key={g.id}
                   to={`/groups/${g.id}`}
+                  style={{ textDecoration: 'none' }}
                   className={({ isActive }) => `${styles.groupLink} ${isActive ? styles.groupActive : ''}`}
                 >
                   <span aria-hidden="true">{groupMeta(g.type).emoji}</span>
@@ -108,12 +106,30 @@ export default function Layout() {
           {inGroup && (
             <nav className={styles.group} aria-label="This group">
               <span className={styles.heading}>This Group</span>
-              {SECTIONS.map((s) => (
-                <button key={s.id} type="button" className={styles.sectionBtn} onClick={() => scrollToId(s.id)}>
-                  <Icon name={s.icon} />
-                  <span>{s.label}</span>
-                </button>
-              ))}
+              {SECTIONS.map((s) => {
+                const isActive =
+                  currentSection === s.key ||
+                  (s.key === 'expenses' && currentSection === 'overview');
+
+                return (
+                  <Link
+                    key={s.key}
+                    to={`/groups/${inGroup.params.id}?tab=${s.tab}&section=${s.key}`}
+                    style={{ textDecoration: 'none' }}
+                    className={`${styles.sectionBtn} ${isActive ? styles.active : ''}`}
+                    onClick={() => {
+                      setTimeout(() => {
+                        document
+                          .getElementById(s.scrollTo)
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 60);
+                    }}
+                  >
+                    <Icon name={s.icon} />
+                    <span>{s.label}</span>
+                  </Link>
+                );
+              })}
             </nav>
           )}
         </div>

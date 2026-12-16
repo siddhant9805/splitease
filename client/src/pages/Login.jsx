@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 import styles from './Auth.module.css';
 
 export default function Login() {
@@ -18,7 +19,7 @@ export default function Login() {
     setError('');
     setBusy(true);
     try {
-      await login(form.email, form.password);
+      await login(form.email.trim(), form.password);
       navigate('/');
     } catch (err) {
       setError(err.message);
@@ -34,10 +35,34 @@ export default function Login() {
       footer={<>New here? <Link to="/signup">Sign up</Link></>}
     >
       <form className={styles.form} onSubmit={submit}>
-        {error && <p className="error">{error}</p>}
-        <input name="email" type="email" placeholder="Email" aria-label="Email" value={form.email} onChange={change} required />
-        <input name="password" type="password" placeholder="Password" aria-label="Password" value={form.password} onChange={change} required />
-        <button className={styles.submit} disabled={busy}>{busy ? 'Please wait...' : 'Login'}</button>
+        {error && <p className={styles.errorBox} role="alert">{error}</p>}
+
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="login-email">Email</label>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={form.email}
+            onChange={change}
+            required
+          />
+        </div>
+
+        <PasswordInput
+          id="login-password"
+          value={form.password}
+          onChange={change}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+        />
+
+        <button type="submit" className={styles.submit} disabled={busy}>
+          {busy ? 'Logging in...' : 'Login'}
+        </button>
       </form>
     </AuthLayout>
   );

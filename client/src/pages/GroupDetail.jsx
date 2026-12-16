@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getToken } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useFetch } from '../useFetch.js';
@@ -25,11 +25,13 @@ const PAGE = 8;
 
 const TABS = [
   { id: 'members', label: '👥 Members' },
-  { id: 'overview', label: '⚡ Ledger & Debts' },
+  { id: 'overview', label: '⚡ Expense & Balance' },
   { id: 'activity', label: '🕒 Activity' },
-  { id: 'recurring', label: '🔁 Recurring' },
+  { id: 'recurring', label: '🔁 Auto-repeat' },
   { id: 'insights', label: '📊 Insights & Reports' },
 ];
+
+const VALID_TABS = new Set(TABS.map((t) => t.id));
 
 function scrollToId(domId) {
   document
@@ -40,8 +42,12 @@ function scrollToId(domId) {
 export default function GroupDetail() {
   const { id } = useParams();
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('members');
+  const tabParam = searchParams.get('tab');
+  const sectionParam = searchParams.get('section');
+  const activeTab = VALID_TABS.has(tabParam) ? tabParam : 'members';
+
   const [filters, setFilters] = useState({});
   const [offset, setOffset] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -64,6 +70,24 @@ export default function GroupDetail() {
   const settlements = useFetch(`/groups/${id}/settlements`);
   const report = useFetch(`/groups/${id}/reports/summary`);
 
+  useEffect(() => {
+    if (!sectionParam || loading) return;
+
+    const targetMap = {
+      expenses: 'ledger',
+      settle: 'settle-up',
+      analytics: 'analytics',
+      members: 'members',
+      activity: 'activity',
+    };
+
+    const domId = targetMap[sectionParam];
+    if (domId) {
+      const timer = setTimeout(() => scrollToId(domId), 60);
+      return () => clearTimeout(timer);
+    }
+  }, [sectionParam, activeTab, loading]);
+
   if (loading) return <p className={styles.statusMsg}>Loading group...</p>;
 
   if (error) {
@@ -82,6 +106,10 @@ export default function GroupDetail() {
   const { group, members } = data;
   const me = members.find((m) => Number(m.id) === Number(user.id));
   const isAdmin = me?.role === 'admin';
+
+  function selectTab(nextTab, nextSection = nextTab) {
+    setSearchParams({ tab: nextTab, section: nextSection });
+  }
 
   function reloadMoney() {
     expenses.reload();
@@ -103,8 +131,8 @@ export default function GroupDetail() {
   }
 
   function jumpToSettleUp() {
-    setActiveTab('overview');
-    setTimeout(() => scrollToId('settle-up'), 40);
+    selectTab('overview', 'settle');
+    setTimeout(() => scrollToId('settle-up'), 60);
   }
 
   async function exportCsv() {
@@ -183,7 +211,7 @@ export default function GroupDetail() {
               type="button"
               className={`${styles.tabBtn} ${isActive ? styles.tabActive : ''}`}
               aria-pressed={isActive}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
             >
               {tab.label}
               {tab.id === 'members' && members.length > 0 && (
@@ -213,7 +241,7 @@ export default function GroupDetail() {
         <div className={styles.workspaceGrid}>
           <section id="ledger" className={`panel ${styles.ledgerPanel}`}>
             <div className={styles.panelTop}>
-              <h2 className={styles.panelTitle}>Activity &amp; Expenses Ledger</h2>
+              <h2 className={styles.panelTitle}>Expense &amp; Balance Ledger</h2>
               {expenses.data?.total != null && (
                 <span className={styles.countPill}>
                   {expenses.data.total}{' '}
