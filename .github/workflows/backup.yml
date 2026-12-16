@@ -1,0 +1,61 @@
+name: Weekly database backup
+
+on:
+  schedule:
+    - cron: '30 0 * * 0' # Sunday 00:30 UTC = 06:00 IST
+  workflow_dispatch: {} # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check that both secrets exist
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "DATABASE_URL and BACKUP_PASSPHRASE must be set as repository secrets"
+            exit 1
+          fi
+
+      - name: Install a pg_dump that matches the Neon server version
+        run: |
+          MAJOR=$(psql "$DATABASE_URL" -tAc "SHOW server_version" | cut -d. -f1)
+          echo "Neon server major version: $MAJOR"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-$MAJOR"
+          echo "PG_BIN=/usr/lib/postgresql/$MAJOR/bin" >> "$GITHUB_ENV"
+
+      - name: Dump the database
+        run: |
+          STAMP=$(date -u +%Y-%m-%d)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          "$PG_BIN/pg_dump" "$DATABASE_URL" --format=custom --no-owner --no-privileges --file=splitease.dump
+
+      - name: Sanity check the dump
+        run: |
+          SIZE=$(stat -c%s splitease.dump)
+          echo "Dump size: $SIZE bytes"
+          if [ "$SIZE" -lt 5000 ]; then echo "Dump looks too small"; exit 1; fi
+          "$PG_BIN/pg_restore" --list splitease.dump | grep -q "TABLE DATA public users"
+
+      - name: Encrypt the dump and remove the plain copy
+        run: |
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 --output "splitease-$STAMP.dump.gpg" splitease.dump
+          rm -f splitease.dump
+
+      - name: Keep the encrypted backup for 90 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: splitease-backup-${{ env.STAMP }}
+          path: splitease-${{ env.STAMP }}.dump.gpg
+          retention-days: 90
+          if-no-files-found: error
