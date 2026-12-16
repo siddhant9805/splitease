@@ -23,7 +23,7 @@ async function api(method, path, { token, body, headers = {} } = {}) {
 async function makeUser(key) {
   const email = `${key}${run}@test.com`;
   const r = await api('POST', '/auth/register', {
-    body: { name: `User ${key}`, email, password: 'password123' },
+    body: { name: `User ${key}`, email, password: 'Passw0rd!123x' },
   });
   users[key] = { email, token: r.data.token, id: r.data.user.id };
 }

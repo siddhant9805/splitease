@@ -7,7 +7,11 @@ import Modal from './Modal.jsx';
 import styles from './RecurringPanel.module.css';
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export default function RecurringPanel({
@@ -33,7 +37,7 @@ export default function RecurringPanel({
   );
   const [frequency, setFrequency] = useState('monthly');
   const [startDate, setStartDate] = useState(todayIso);
-  const [category, setCategory] = useState(() => CATEGORIES[0]?.id ?? 'other');
+  const [category, setCategory] = useState(() => CATEGORIES[0]?.name ?? 'Other');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
@@ -58,7 +62,7 @@ export default function RecurringPanel({
     setParticipants(members.map((m) => m.id));
     setFrequency('monthly');
     setStartDate(todayIso());
-    setCategory(CATEGORIES[0]?.id ?? 'other');
+    setCategory(CATEGORIES[0]?.name ?? 'Other');
     setNotes('');
     setModalOpen(true);
   }
@@ -308,7 +312,7 @@ export default function RecurringPanel({
                 onChange={(e) => setCategory(e.target.value)}
               >
                 {CATEGORIES.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <option key={c.name} value={c.name}>
                     {c.label}
                   </option>
                 ))}

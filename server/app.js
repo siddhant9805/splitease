@@ -4,6 +4,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.js';
 import groupRoutes from './routes/groups.js';
 import internalRoutes from './routes/internal.js';
+import { applySecurity } from './middleware/security.js';
 
 // In production the server must never run with a missing secret.
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
@@ -23,6 +24,8 @@ app.use(
     },
   }),
 );
+// Security headers and (in production) rate limits. Runs after CORS so error replies keep CORS headers.
+applySecurity(app);
 app.use(express.json());
 
 app.get('/', (req, res) => res.send('SplitEase API is running'));

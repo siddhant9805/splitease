@@ -37,8 +37,7 @@ export default function Signup() {
         {error && <p className="error">{error}</p>}
         <input name="name" placeholder="Name" aria-label="Name" value={form.name} onChange={change} required minLength={2} />
         <input name="email" type="email" placeholder="Email" aria-label="Email" value={form.email} onChange={change} required />
-        <input name="password" type="password" placeholder="Password (min 8 characters)" aria-label="Password" value={form.password} onChange={change} required minLength={8} />
-        <button className={styles.submit} disabled={busy}>{busy ? 'Please wait...' : 'Sign up'}</button>
+        <input name="password" type="password" placeholder="Password (8+ chars, upper, lower, number, symbol)" aria-label="Password" value={form.password} onChange={change} required minLength={8} maxLength={72} />        <button className={styles.submit} disabled={busy}>{busy ? 'Please wait...' : 'Sign up'}</button>
       </form>
     </AuthLayout>
   );

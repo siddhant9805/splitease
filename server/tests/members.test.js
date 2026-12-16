@@ -26,7 +26,7 @@ async function makeUser(label) {
   const { status, data } = await call(null, 'POST', '/auth/register', {
     name: `Member ${label}`,
     email: `members-${label}-${run}@test.local`,
-    password: 'password123',
+    password: 'Passw0rd!123x',
   });
   assert.equal(status, 201, `register ${label} failed`);
   return { token: data.token, id: data.user.id };

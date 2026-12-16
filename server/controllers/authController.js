@@ -2,16 +2,22 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import pool from '../db/pool.js';
+import { checkPassword } from '../utils/passwordPolicy.js';
 
 const registerSchema = z.object({
-  name: z.string().min(2),
-  email: z.string().email(),
-  password: z.string().min(8),
+  name: z.string().trim().min(2).max(100),
+  email: z.string().max(254).email(),
+  password: z.string().max(1000), // real rules are in checkPassword; this only stops huge bodies
 });
+// Login keeps no strength rules so users who registered before the new policy can still sign in.
 const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
+  email: z.string().max(254).email(),
+  password: z.string().min(1).max(1000),
 });
+
+// Used when the email does not exist, so that case still pays for one bcrypt compare.
+// Without this, "unknown email" answers much faster than "wrong password" and reveals who is registered.
+const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing-only', 10);
 
 const makeToken = (userId) =>
   jwt.sign({ userId }, process.env.JWT_SECRET, {
@@ -24,6 +30,8 @@ export async function register(req, res) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.issues });
   }
   const { name, email, password } = parsed.data;
+  const passwordProblem = checkPassword(password);
+  if (passwordProblem) return res.status(400).json({ error: passwordProblem });
   try {
     const hash = await bcrypt.hash(password, 10);
     const { rows } = await pool.query(
@@ -49,7 +57,8 @@ export async function login(req, res) {
       [email.toLowerCase()]
     );
     const user = rows[0];
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    const passwordOk = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !passwordOk) {
       return res.status(401).json({ error: 'Wrong email or password' });
     }
     res.json({ user: { id: user.id, name: user.name, email: user.email }, token: makeToken(user.id) });
