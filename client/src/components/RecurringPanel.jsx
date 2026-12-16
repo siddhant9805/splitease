@@ -95,7 +95,7 @@ export default function RecurringPanel({
     try {
       await api(`/groups/${groupId}/recurring`, {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           title: title.trim(),
           amountPaise: paise,
           paidBy: Number(paidBy),
@@ -104,7 +104,7 @@ export default function RecurringPanel({
           startDate,
           category,
           notes: notes.trim() || undefined,
-        }),
+        },
       });
       setModalOpen(false);
       await reload();
@@ -122,7 +122,7 @@ export default function RecurringPanel({
     try {
       await api(`/groups/${groupId}/recurring/${item.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ isActive: !item.isActive }),
+        body: { isActive: !item.isActive },
       });
       await reload();
       onChanged?.();
@@ -190,9 +190,8 @@ export default function RecurringPanel({
                   <div className={styles.titleRow}>
                     <strong>{item.title}</strong>
                     <span
-                      className={`${styles.badge} ${
-                        item.isActive ? styles.active : styles.paused
-                      }`}
+                      className={`${styles.badge} ${item.isActive ? styles.active : styles.paused
+                        }`}
                     >
                       {item.isActive ? 'Active' : 'Paused'}
                     </span>
