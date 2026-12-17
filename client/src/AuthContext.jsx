@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api.js';
+import { closeSocket } from './socket.js';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -24,7 +25,8 @@ export function AuthProvider({ children }) {
 
   const login = (email, password) => authenticate('/auth/login', { email, password });
   const register = (name, email, password) => authenticate('/auth/register', { name, email, password });
-  const logout = () => {
+    const logout = () => {
+    closeSocket();
     setToken(null);
     setUser(null);
   };

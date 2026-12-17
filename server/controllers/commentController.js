@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import pool from '../db/pool.js';
 import { logActivity } from '../utils/activity.js';
+import { emitGroup } from '../utils/realtime.js';
 
 const commentSchema = z.object({ body: z.string().trim().min(1).max(500) });
 const disputeSchema = z.object({ reason: z.string().trim().max(300).optional() });
@@ -69,6 +70,7 @@ export async function addComment(req, res) {
       action: 'comment_added',
       details: { expenseId, title: expense.title, commentId: rows[0].id },
     });
+        emitGroup(req.groupId, 'expenses', { expenseId });
     res.status(201).json({ comment: rows[0] });
   } catch (err) {
     console.error(err);
@@ -102,6 +104,7 @@ export async function deleteComment(req, res) {
       action: 'comment_deleted',
       details: { expenseId, title: expense.title, commentId },
     });
+        emitGroup(req.groupId, 'expenses', { expenseId });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -137,6 +140,7 @@ export async function raiseDispute(req, res) {
       action: 'expense_disputed',
       details: { expenseId, title: rows[0].title, reason },
     });
+        emitGroup(req.groupId, 'expenses', { expenseId });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -170,6 +174,7 @@ export async function resolveDispute(req, res) {
       action: 'dispute_resolved',
       details: { expenseId, title: rows[0].title },
     });
+        emitGroup(req.groupId, 'expenses', { expenseId });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

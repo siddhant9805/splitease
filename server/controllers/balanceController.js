@@ -1,8 +1,10 @@
 import pool from '../db/pool.js';
 import { simplifyDebts } from '../utils/debtSimplifier.js';
+import { cachedNets } from '../utils/netsCache.js';
 
 // net = diya - hissa + (settlement me diya) - (settlement me liya)
-export async function computeNets(groupId) {
+// The real query. Use computeNets, which shares results for a few seconds.
+async function queryNets(groupId) {
   const { rows } = await pool.query(
     `SELECT u.id AS "userId", u.name,
        COALESCE((SELECT SUM(p.paid_amount_paise) FROM expense_payers p
@@ -27,6 +29,8 @@ export async function computeNets(groupId) {
   );
   return rows.map((r) => ({ userId: r.userId, name: r.name, net: Number(r.net) }));
 }
+
+export const computeNets = (groupId) => cachedNets(groupId, () => queryNets(groupId));
 
 export async function getBalances(req, res) {
   try {

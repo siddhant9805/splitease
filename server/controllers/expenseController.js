@@ -2,6 +2,7 @@ import { z } from 'zod';
 import pool from '../db/pool.js';
 import { equalSplit, weightedSplit, itemizedSplit, sumOf } from '../utils/splitCalculator.js';
 import { logActivity } from '../utils/activity.js';
+import { emitGroup } from '../utils/realtime.js';
 
 const id = z.number().int().positive();
 
@@ -210,6 +211,7 @@ export async function addExpense(req, res) {
     await client.query('COMMIT');
 
     const [expense] = await fetchExpenses(req.groupId, { expenseId: rows[0].id });
+    emitGroup(req.groupId, 'expenses', { expenseId: expense.id });
     res.status(201).json({ expense });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -273,6 +275,7 @@ export async function updateExpense(req, res) {
     await client.query('COMMIT');
 
     const [expense] = await fetchExpenses(req.groupId, { expenseId });
+    emitGroup(req.groupId, 'expenses', { expenseId });
     res.json({ expense });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -325,6 +328,7 @@ export async function deleteExpense(req, res) {
     }
     await pool.query('UPDATE expenses SET is_deleted = true, updated_at = now() WHERE id = $1', [expenseId]);
     await logActivity(pool, { groupId: req.groupId, actorId: req.userId, action: 'expense_deleted', details: { expenseId, title: rows[0].title } });
+    emitGroup(req.groupId, 'expenses', { expenseId });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

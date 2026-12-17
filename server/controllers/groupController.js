@@ -2,6 +2,7 @@ import { z } from 'zod';
 import pool from '../db/pool.js';
 import { logActivity } from '../utils/activity.js';
 import { computeNets } from './balanceController.js';
+import { emitGroup, emitUser, kickFromGroup } from '../utils/realtime.js';
 
 const createSchema = z.object({
   name: z.string().min(1).max(60),
@@ -28,6 +29,7 @@ export async function createGroup(req, res) {
     );
     await logActivity(client, { groupId: rows[0].id, actorId: req.userId, action: 'group_created', details: { name } });
     await client.query('COMMIT');
+    emitUser(req.userId, 'groups');
     res.status(201).json({ group: rows[0] });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -90,6 +92,8 @@ export async function addMember(req, res) {
       [req.groupId, u.rows[0].id]
     );
     await logActivity(pool, { groupId: req.groupId, actorId: req.userId, action: 'member_added', details: { userId: u.rows[0].id, name: u.rows[0].name } });
+    emitGroup(req.groupId, 'members');
+    emitUser(u.rows[0].id, 'groups');
     res.status(201).json({ member: u.rows[0] });
   } catch (err) {
     console.error(err);
@@ -145,6 +149,7 @@ export async function changeRole(req, res) {
       details: { userId: targetId, name: target.name, role },
     });
     await client.query('COMMIT');
+    emitGroup(req.groupId, 'members');
     res.json({ ok: true, role });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -209,6 +214,9 @@ export async function removeMember(req, res) {
       action: isSelf ? 'member_left' : 'member_removed',
       details: { userId: targetId, name: nameRow.rows[0]?.name },
     });
+    kickFromGroup(req.groupId, targetId);
+    emitGroup(req.groupId, 'members');
+    emitUser(targetId, 'groups');
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

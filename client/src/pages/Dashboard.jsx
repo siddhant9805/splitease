@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { GROUP_TYPES, groupMeta } from '../groupTypes.js';
 import { useFetch } from '../useFetch.js';
+import { subscribeUser } from '../socket.js';
+import { useEffect, useMemo, useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import styles from './Dashboard.module.css';
 
@@ -13,7 +14,12 @@ function compareByName(a, b) {
 }
 
 export default function Dashboard() {
-  const { data, error, loading, reload } = useFetch('/groups');
+  const { data, error, loading, reload, refresh } = useFetch('/groups');
+  
+  // Added to or removed from a group on another device or by an admin: update the list without a refresh.
+  useEffect(() => subscribeUser((event) => {
+    if (event.type === 'groups') refresh();
+  }), [refresh]);
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', type: 'trip' });
@@ -316,9 +322,8 @@ export default function Dashboard() {
                   <button
                     key={type.value}
                     type="button"
-                    className={`${styles.typePill} ${
-                      form.type === type.value ? styles.typeOn : ''
-                    }`}
+                    className={`${styles.typePill} ${form.type === type.value ? styles.typeOn : ''
+                      }`}
                     aria-pressed={form.type === type.value}
                     onClick={() =>
                       setForm({ ...form, type: type.value })

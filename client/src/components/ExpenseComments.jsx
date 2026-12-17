@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Avatar from './Avatar.jsx';
 import Modal from './Modal.jsx';
+import { useLiveGroup } from '../useLiveGroup.js';
 import styles from './ExpenseComments.module.css';
 
 function timeLabel(value) {
@@ -31,8 +32,8 @@ export default function ExpenseComments({
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
 
-  const loadComments = useCallback(async () => {
-    setLoading(true);
+  const loadComments = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
 
     try {
@@ -51,6 +52,12 @@ export default function ExpenseComments({
   useEffect(() => {
     loadComments();
   }, [loadComments]);
+    // Someone else commented or deleted a comment: refresh the thread without closing it or showing a spinner.
+  useLiveGroup(groupId, (event) => {
+    if (event.type === 'resync' || (event.type === 'expenses' && event.expenseId === expense.id)) {
+      loadComments(true);
+    }
+  });
 
   async function submit(event) {
     event.preventDefault();

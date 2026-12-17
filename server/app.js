@@ -1,10 +1,12 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import authRoutes from './routes/auth.js';
 import groupRoutes from './routes/groups.js';
 import internalRoutes from './routes/internal.js';
 import { applySecurity } from './middleware/security.js';
+import { allowedOrigins } from './config.js';
 
 // In production the server must never run with a missing secret.
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
@@ -15,7 +17,6 @@ const app = express();
 
 // Browsers may call this API only from the deployed frontend (CLIENT_URL) and local dev.
 // Requests without an Origin header (tests, curl, server-to-server) are allowed.
-const allowedOrigins = [process.env.CLIENT_URL, 'http://localhost:5173'].filter(Boolean);
 app.use(
   cors({
     origin(origin, callback) {
@@ -26,6 +27,8 @@ app.use(
 );
 // Security headers and (in production) rate limits. Runs after CORS so error replies keep CORS headers.
 applySecurity(app);
+// Smaller JSON responses over the network (gzip). Sockets do not go through Express, so they are untouched.
+app.use(compression());
 app.use(express.json());
 
 app.get('/', (req, res) => res.send('SplitEase API is running'));

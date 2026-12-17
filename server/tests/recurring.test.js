@@ -31,9 +31,9 @@ async function makeUser(label) {
   const { status, data } = await call(null, 'POST', '/auth/register', {
     name: `Recurring ${label}`,
     email: `recurring-${label}-${run}@test.local`,
-    password: 'Passw0rd!123x',
+    password: 'Recurring#Test2026',
   });
-  assert.equal(status, 201, `register ${label} failed`);
+  assert.equal(status, 201, `register ${label} failed: ${JSON.stringify(data)}`);
   return { token: data.token, id: data.user.id };
 }
 
@@ -59,6 +59,7 @@ const createTemplate = (gid, body) => call(A.token, 'POST', `/groups/${gid}/recu
 const templates = async (gid) => (await call(A.token, 'GET', `/groups/${gid}/recurring`)).data.recurring;
 const expensesTitled = async (gid, title) => {
   const r = await call(A.token, 'GET', `/groups/${gid}/expenses?limit=100`);
+  assert.equal(r.status, 200, `list expenses failed: ${r.status} ${JSON.stringify(r.data)}`);
   return r.data.expenses.filter((e) => e.title === title);
 };
 

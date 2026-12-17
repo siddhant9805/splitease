@@ -2,6 +2,7 @@ import { z } from 'zod';
 import pool from '../db/pool.js';
 import { logActivity } from '../utils/activity.js';
 import { isValidDate, firstOnOrAfter } from '../utils/recurrence.js';
+import { emitGroup } from '../utils/realtime.js';
 
 const MAX_ACTIVE_PER_GROUP = 20;
 const id = z.number().int().positive();
@@ -76,6 +77,7 @@ export async function createRecurring(req, res) {
       details: { recurringId: ins.rows[0].id, title: d.title, amountPaise: d.amountPaise, frequency: d.frequency },
     });
     const { rows } = await pool.query(`${SELECT} WHERE r.id = $1`, [ins.rows[0].id]);
+    emitGroup(req.groupId, 'recurring');
     res.status(201).json({ recurring: shape(rows[0]) });
   } catch (err) {
     console.error(err);
@@ -142,6 +144,7 @@ export async function setRecurringActive(req, res) {
       action: isActive ? 'recurring_resumed' : 'recurring_paused',
       details: { recurringId, title: r.title },
     });
+    emitGroup(req.groupId, 'recurring');
     res.json({ ok: true, isActive, nextRunDate: nextDate });
   } catch (err) {
     console.error(err);
@@ -170,6 +173,7 @@ export async function deleteRecurring(req, res) {
       action: 'recurring_deleted',
       details: { recurringId, title: r.title },
     });
+    emitGroup(req.groupId, 'recurring');
     res.json({ ok: true });
   } catch (err) {
     console.error(err);

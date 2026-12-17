@@ -1,6 +1,7 @@
 import { equalSplit } from './splitCalculator.js';
 import { logActivity } from './activity.js';
 import { nextRunDate } from './recurrence.js';
+import { emitGroup } from './realtime.js';
 
 // If the server was down for a long time, create at most this many missed runs per template
 // (the newest ones). Older missed dates are skipped.
@@ -44,6 +45,7 @@ async function runOne(pool, templateId) {
         details: { recurringId: r.id, title: r.title, reason: 'member_left' },
       });
       await client.query('COMMIT');
+            emitGroup(r.group_id, 'recurring');
       return { created: 0, paused: true };
     }
 
@@ -94,6 +96,8 @@ async function runOne(pool, templateId) {
       [cursor, r.id]
     );
     await client.query('COMMIT');
+        if (created > 0) emitGroup(r.group_id, 'expenses');
+    emitGroup(r.group_id, 'recurring');
     return { created, paused: false };
   } catch (err) {
     await client.query('ROLLBACK');

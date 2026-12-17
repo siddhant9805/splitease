@@ -1,0 +1,2 @@
+// Origins that may call the API from a browser (HTTP and WebSocket). Shared by app.js and the realtime server.
+export const allowedOrigins = [process.env.CLIENT_URL, 'http://localhost:5173'].filter(Boolean);

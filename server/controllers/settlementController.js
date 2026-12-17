@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import pool from '../db/pool.js';
 import { logActivity } from '../utils/activity.js';
+import { emitGroup } from '../utils/realtime.js';
 
 const createSchema = z.object({
   toUserId: z.number().int().positive(),
@@ -72,6 +73,7 @@ export async function createSettlement(req, res) {
         details: { settlementId: ins.rows[0].id, toUserId: d.toUserId, amountPaise: d.amountPaise },
       });
       const { rows } = await pool.query(`${SELECT_SETTLEMENT} WHERE st.id = $1`, [ins.rows[0].id]);
+      emitGroup(req.groupId, 'settlements');
       return res.status(201).json({ settlement: rows[0] });
     }
 
@@ -131,6 +133,7 @@ const resolveSettlement = (newStatus, action) => async (req, res) => {
       groupId: req.groupId, actorId: req.userId, action,
       details: { settlementId: sid, fromUserId: rows[0].fromUser, amountPaise: rows[0].amountPaise },
     });
+    emitGroup(req.groupId, 'settlements');
     const out = await pool.query(`${SELECT_SETTLEMENT} WHERE st.id = $1`, [sid]);
     res.json({ settlement: out.rows[0] });
   } catch (err) {
@@ -166,6 +169,7 @@ export async function cancelSettlement(req, res) {
       groupId: req.groupId, actorId: req.userId, action: 'settlement_cancelled',
       details: { settlementId: sid, toUserId: rows[0].toUser, amountPaise: rows[0].amountPaise },
     });
+    emitGroup(req.groupId, 'settlements');
     const out = await pool.query(`${SELECT_SETTLEMENT} WHERE st.id = $1`, [sid]);
     res.json({ settlement: out.rows[0] });
   } catch (err) {

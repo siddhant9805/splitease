@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getToken } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useFetch } from '../useFetch.js';
-
+import { useLiveGroup } from '../useLiveGroup.js';
 import GroupHeader from '../components/GroupHeader.jsx';
 import StatCards from '../components/StatCards.jsx';
 import Modal from '../components/Modal.jsx';
@@ -62,13 +62,31 @@ export default function GroupDetail() {
     offset: String(offset),
   }).toString();
 
-  const { data, error, loading, reload } = useFetch(`/groups/${id}`);
-  const activity = useFetch(`/groups/${id}/activity`);
+  const { data, error, loading, reload, refresh: refreshGroup } = useFetch(`/groups/${id}`);  const activity = useFetch(`/groups/${id}/activity`);
   const expenses = useFetch(`/groups/${id}/expenses?${queryString}`);
   const balances = useFetch(`/groups/${id}/balances`);
   const debts = useFetch(`/groups/${id}/simplified-debts`);
   const settlements = useFetch(`/groups/${id}/settlements`);
   const report = useFetch(`/groups/${id}/reports/summary`);
+  
+  // Live updates: the server only says WHAT changed. We collect signals for a moment, then reload just those parts.
+  const pendingTypes = useRef(new Set());
+  const liveTimer = useRef(null);
+  const liveStatus = useLiveGroup(id, (event) => {
+    pendingTypes.current.add(event.type);
+    clearTimeout(liveTimer.current);
+    liveTimer.current = setTimeout(() => {
+      const types = pendingTypes.current;
+      pendingTypes.current = new Set();
+      const all = types.has('resync');
+      if (all || types.has('expenses')) { expenses.refresh(); report.refresh(); }
+      if (all || types.has('expenses') || types.has('settlements') || types.has('members')) { balances.refresh(); debts.refresh(); }
+      if (all || types.has('settlements')) settlements.refresh();
+      if (all || types.has('members')) refreshGroup();
+      activity.refresh();
+    }, 300);
+  });
+  useEffect(() => () => clearTimeout(liveTimer.current), []);
 
   useEffect(() => {
     if (!sectionParam || loading) return;

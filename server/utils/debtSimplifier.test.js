@@ -40,7 +40,7 @@ test('random: payments se sabka balance 0 ho, aur n-1 se zyada payments nahi (50
       left.set(p.from, left.get(p.from) + p.amountPaise);
       left.set(p.to, left.get(p.to) - p.amountPaise);
     }
-    for (const v of left.values()) assert.equal(v, 0);
+    for (const v of left.values()) assert.ok(v === 0);
     assert.ok(payments.length <= n - 1);
   }
 });
