@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getToken } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useFetch } from '../useFetch.js';
@@ -17,6 +17,7 @@ import InsightCards from '../components/InsightCards.jsx';
 import MembersPanel from '../components/MembersPanel.jsx';
 import ActivityFeed from '../components/ActivityFeed.jsx';
 import RecurringPanel from '../components/RecurringPanel.jsx';
+import DeleteGroupPanel from '../components/DeleteGroupPanel.jsx';
 import Reports from '../components/Reports.jsx';
 
 import styles from './GroupDetail.module.css';
@@ -42,6 +43,7 @@ function scrollToId(domId) {
 export default function GroupDetail() {
   const { id } = useParams();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get('tab');
@@ -62,13 +64,13 @@ export default function GroupDetail() {
     offset: String(offset),
   }).toString();
 
-  const { data, error, loading, reload, refresh: refreshGroup } = useFetch(`/groups/${id}`);  const activity = useFetch(`/groups/${id}/activity`);
+  const { data, error, loading, reload, refresh: refreshGroup } = useFetch(`/groups/${id}`); const activity = useFetch(`/groups/${id}/activity`);
   const expenses = useFetch(`/groups/${id}/expenses?${queryString}`);
   const balances = useFetch(`/groups/${id}/balances`);
   const debts = useFetch(`/groups/${id}/simplified-debts`);
   const settlements = useFetch(`/groups/${id}/settlements`);
   const report = useFetch(`/groups/${id}/reports/summary`);
-  
+
   // Live updates: the server only says WHAT changed. We collect signals for a moment, then reload just those parts.
   const pendingTypes = useRef(new Set());
   const liveTimer = useRef(null);
@@ -78,6 +80,11 @@ export default function GroupDetail() {
     liveTimer.current = setTimeout(() => {
       const types = pendingTypes.current;
       pendingTypes.current = new Set();
+      if (types.has('deleted')) {
+        navigate('/');
+        return;
+      }
+
       const all = types.has('resync');
       if (all || types.has('expenses')) { expenses.refresh(); report.refresh(); }
       if (all || types.has('expenses') || types.has('settlements') || types.has('members')) { balances.refresh(); debts.refresh(); }
@@ -252,6 +259,7 @@ export default function GroupDetail() {
               activity.reload();
             }}
           />
+          {isAdmin && <DeleteGroupPanel groupId={id} groupName={group.name} />}
         </div>
       )}
 

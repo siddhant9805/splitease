@@ -43,7 +43,7 @@ export function attachRealtime(httpServer, { isMember = isActiveMember } = {}) {
 
     // Join the live room of a group. Only active members are allowed in.
     socket.on('group:join', async (groupId, ack) => {
-      const reply = typeof ack === 'function' ? ack : () => {};
+      const reply = typeof ack === 'function' ? ack : () => { };
       const id = Number(groupId);
       if (!Number.isInteger(id) || id <= 0) return reply({ ok: false });
       if (socket.rooms.size > MAX_ROOMS_PER_SOCKET) return reply({ ok: false });
@@ -71,8 +71,8 @@ export function attachRealtime(httpServer, { isMember = isActiveMember } = {}) {
 export function emitGroup(groupId, type, extra = {}) {
   // Money numbers may have changed, so the cached balances of this group must go. Runs even without sockets.
   clearNets(groupId);
-    // Members or roles changed: the remembered "is a member" answers of this group are no longer safe.
-  if (type === 'members') clearMembers(groupId);
+  // Members or roles changed: the remembered "is a member" answers of this group are no longer safe.
+  if (type === 'members' || type === 'deleted') clearMembers(groupId);
   io?.to(`group:${groupId}`).emit('group:event', { groupId: Number(groupId), type, ...extra });
 }
 
@@ -84,6 +84,11 @@ export function emitUser(userId, type, extra = {}) {
 // Removes every socket of a user from a group room (used when a member is removed).
 export function kickFromGroup(groupId, userId) {
   io?.in(`user:${userId}`).socketsLeave(`group:${groupId}`);
+}
+
+// Empties a group room after the group was deleted, so no socket stays subscribed to it.
+export function dropGroupRoom(groupId) {
+  io?.in(`group:${groupId}`).socketsLeave(`group:${groupId}`);
 }
 
 export function closeRealtime() {

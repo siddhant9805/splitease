@@ -2,7 +2,8 @@ import { z } from 'zod';
 import pool from '../db/pool.js';
 import { logActivity } from '../utils/activity.js';
 import { computeNets } from './balanceController.js';
-import { emitGroup, emitUser, kickFromGroup } from '../utils/realtime.js';
+import { emitGroup, emitUser, kickFromGroup, dropGroupRoom } from '../utils/realtime.js';
+import { clearNets } from '../utils/netsCache.js';
 
 const createSchema = z.object({
   name: z.string().min(1).max(60),
@@ -10,6 +11,7 @@ const createSchema = z.object({
 });
 const addMemberSchema = z.object({ email: z.string().email() });
 const roleSchema = z.object({ role: z.enum(['admin', 'member']) });
+const deleteSchema = z.object({ confirmName: z.string() });
 
 export async function createGroup(req, res) {
   const parsed = createSchema.safeParse(req.body);
@@ -217,6 +219,49 @@ export async function removeMember(req, res) {
     kickFromGroup(req.groupId, targetId);
     emitGroup(req.groupId, 'members');
     emitUser(targetId, 'groups');
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+// Permanently deletes a group with everything in it (members, expenses, settlements, comments, activity).
+// Only an admin may do it, they must type the exact group name, and nothing may be owed or pending.
+export async function deleteGroup(req, res) {
+  if (req.role !== 'admin') return res.status(403).json({ error: 'Only an admin can delete the group' });
+  const parsed = deleteSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Type the group name to confirm' });
+
+  try {
+    const group = await pool.query('SELECT name FROM groups WHERE id = $1', [req.groupId]);
+    if (!group.rows[0]) return res.status(404).json({ error: 'Group not found' });
+    if (parsed.data.confirmName.trim() !== group.rows[0].name) {
+      return res.status(400).json({ error: 'The name does not match. Type the group name exactly.' });
+    }
+
+    clearNets(req.groupId); // make sure the balance check below is not served from a few-seconds-old cache
+    const nets = await computeNets(req.groupId);
+    if (nets.some((n) => n.net !== 0)) {
+      return res.status(409).json({ error: 'Some members still owe or are owed money. Settle up before deleting the group.' });
+    }
+    const pending = await pool.query(
+      `SELECT 1 FROM settlements WHERE group_id = $1 AND status = 'pending' LIMIT 1`,
+      [req.groupId]
+    );
+    if (pending.rows[0]) {
+      return res.status(409).json({ error: 'A payment is still waiting for confirmation. Resolve it before deleting the group.' });
+    }
+
+    const members = await pool.query(
+      `SELECT user_id FROM group_members WHERE group_id = $1 AND status = 'active'`,
+      [req.groupId]
+    );
+    // Everything that belongs to the group goes with it (ON DELETE CASCADE in the database).
+    await pool.query('DELETE FROM groups WHERE id = $1', [req.groupId]);
+
+    emitGroup(req.groupId, 'deleted'); // open group pages move back to the list
+    dropGroupRoom(req.groupId);
+    for (const m of members.rows) emitUser(m.user_id, 'groups');
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
