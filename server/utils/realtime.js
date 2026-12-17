@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import pool from '../db/pool.js';
 import { allowedOrigins } from '../config.js';
 import { clearNets } from './netsCache.js';
+import { clearMembers } from './memberCache.js';
 
 const MAX_ROOMS_PER_SOCKET = 50;
 let io = null;
@@ -70,6 +71,8 @@ export function attachRealtime(httpServer, { isMember = isActiveMember } = {}) {
 export function emitGroup(groupId, type, extra = {}) {
   // Money numbers may have changed, so the cached balances of this group must go. Runs even without sockets.
   clearNets(groupId);
+    // Members or roles changed: the remembered "is a member" answers of this group are no longer safe.
+  if (type === 'members') clearMembers(groupId);
   io?.to(`group:${groupId}`).emit('group:event', { groupId: Number(groupId), type, ...extra });
 }
 

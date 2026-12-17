@@ -10,27 +10,28 @@ const cache = new Map(); // groupId -> { promise, at }
 const generation = new Map(); // groupId -> number, bumped on every clear
 
 export function clearNets(groupId) {
-  const id = Number(groupId);
-  generation.set(id, (generation.get(id) || 0) + 1);
-  cache.delete(id);
+    const id = Number(groupId);
+    generation.set(id, (generation.get(id) || 0) + 1);
+    cache.delete(id);
 }
 
 // load is an async function that runs the real query. Concurrent calls share one run.
 export function cachedNets(groupId, load) {
-  const id = Number(groupId);
-  const hit = cache.get(id);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.promise;
+    if (process.env.NO_PERF === '1') return load();
+    const id = Number(groupId);
+    const hit = cache.get(id);
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.promise;
 
-  const startedAt = generation.get(id) || 0;
-  const promise = load();
-  const entry = { promise, at: Date.now() };
-  if (cache.size >= MAX_GROUPS) cache.delete(cache.keys().next().value);
-  cache.set(id, entry);
+    const startedAt = generation.get(id) || 0;
+    const promise = load();
+    const entry = { promise, at: Date.now() };
+    if (cache.size >= MAX_GROUPS) cache.delete(cache.keys().next().value);
+    cache.set(id, entry);
 
-  // Never keep failures, and never keep a result that a write has already made out of date.
-  promise.catch(() => { if (cache.get(id) === entry) cache.delete(id); });
-  promise.then(() => {
-    if ((generation.get(id) || 0) !== startedAt && cache.get(id) === entry) cache.delete(id);
-  }, () => {});
-  return promise;
+    // Never keep failures, and never keep a result that a write has already made out of date.
+    promise.catch(() => { if (cache.get(id) === entry) cache.delete(id); });
+    promise.then(() => {
+        if ((generation.get(id) || 0) !== startedAt && cache.get(id) === entry) cache.delete(id);
+    }, () => { });
+    return promise;
 }

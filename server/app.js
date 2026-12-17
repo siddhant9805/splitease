@@ -28,7 +28,8 @@ app.use(
 // Security headers and (in production) rate limits. Runs after CORS so error replies keep CORS headers.
 applySecurity(app);
 // Smaller JSON responses over the network (gzip). Sockets do not go through Express, so they are untouched.
-app.use(compression());
+// NO_PERF=1 switches the speed-ups off. Only the load test script uses it, to measure before and after.
+if (process.env.NO_PERF !== '1') app.use(compression());
 app.use(express.json());
 
 app.get('/', (req, res) => res.send('SplitEase API is running'));
